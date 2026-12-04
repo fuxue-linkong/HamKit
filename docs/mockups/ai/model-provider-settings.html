@@ -1,0 +1,1032 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>模型设置 — 视觉稿（模仿 DSH 设置面板）</title>
+<style>
+/* =========================================================================
+   设计 token（取自参考截图的取色）
+   - 画布 #0C0C0C / 面板 #2C2C2E / 输入 #313133
+   - 描边 rgba(255,255,255,.08) / 圆角 面板20 卡片14 输入10
+   ========================================================================= */
+:root{
+  --canvas:#0C0C0C;
+  --panel:#2C2C2E;
+  --panel-2:#232325;
+  --panel-3:#3A3A3D;
+  --line:rgba(255,255,255,.08);
+  --line-strong:rgba(255,255,255,.16);
+  --text:#E8E8EA;
+  --text-2:#A0A0A6;
+  --text-3:#6E6E75;
+  --ok:#22C35C;
+  --warn:#FF9F0A;
+  --danger:#FF5A5F;
+  --accent:#E6E6E8;
+  --accent-ink:#17171A;
+  --radius-sheet:20px;
+  --radius-card:14px;
+  --radius-input:10px;
+  --radius-btn:10px;
+}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{
+  margin:0;
+  background:
+    radial-gradient(1200px 700px at 50% -10%, #161618 0%, transparent 60%),
+    var(--canvas);
+  color:var(--text);
+  font-family:system-ui,-apple-system,"PingFang SC","Noto Sans SC","Microsoft YaHei",sans-serif;
+  font-size:13px;
+  -webkit-font-smoothing:antialiased;
+}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer;background:none;border:0}
+::placeholder{color:var(--text-3);opacity:1}
+:focus-visible{outline:2px solid rgba(230,230,232,.55);outline-offset:2px}
+
+/* ── 舞台：面板居中（宽屏）/ 全屏（窄屏） ───────────────────────────── */
+.stage{
+  min-height:100%;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  padding:24px;
+}
+.sheet{
+  width:min(1160px,100%);
+  height:min(780px,calc(100vh - 96px));
+  display:flex;
+  flex-direction:column;
+  background:var(--panel);
+  border:1px solid var(--line);
+  border-radius:var(--radius-sheet);
+  box-shadow:0 30px 90px rgba(0,0,0,.55);
+  overflow:hidden;
+}
+
+/* ── 面板标题栏 ─────────────────────────────────────────────────────── */
+.sheet-head{
+  display:flex;
+  align-items:center;
+  gap:12px;
+  padding:18px 22px;
+  flex:none;
+}
+.sheet-head h1{
+  margin:0;
+  font-size:19px;
+  font-weight:600;
+  letter-spacing:.2px;
+}
+.head-meta{
+  margin-left:auto;
+  display:flex;
+  align-items:center;
+  gap:10px;
+}
+.btn-config{
+  padding:7px 13px;
+  font-size:12px;
+  color:var(--text-2);
+  border:1px solid var(--line-strong);
+  border-radius:8px;
+  transition:background .15s ease,color .15s ease;
+}
+.btn-config:hover{background:var(--panel-2);color:var(--text)}
+.btn-close{
+  width:32px;height:32px;
+  display:grid;place-items:center;
+  border-radius:8px;
+  color:var(--text-2);
+  font-size:20px;line-height:1;
+  transition:background .15s ease,color .15s ease;
+}
+.btn-close:hover{background:var(--panel-2);color:var(--text)}
+/* 窄屏返回按钮：仅单栏时出现 */
+.btn-back{display:none;width:34px;height:34px;border-radius:9px;place-items:center;color:var(--text-2)}
+.btn-back:hover{background:var(--panel-2)}
+.btn-back svg{width:18px;height:18px}
+
+/* ── 主体：左导航 + 右内容 ─────────────────────────────────────────── */
+.sheet-body{
+  flex:1;
+  min-height:0;
+  display:grid;
+  grid-template-columns:236px minmax(0,1fr);
+}
+.rail{
+  display:flex;
+  flex-direction:column;
+  gap:2px;
+  padding:10px;
+  overflow-y:auto;
+}
+.rail-item{
+  display:flex;
+  align-items:center;
+  gap:10px;
+  padding:10px 12px;
+  border-radius:10px;
+  color:var(--text-2);
+  font-size:13.5px;
+  text-align:left;
+  transition:background .15s ease,color .15s ease;
+}
+.rail-item svg{width:16px;height:16px;flex:none;opacity:.85}
+.rail-item:hover{background:rgba(255,255,255,.04);color:var(--text)}
+.rail-item.is-active{
+  background:#44454A;
+  color:var(--text);
+  font-weight:600;
+}
+.rail-sep{height:1px;margin:8px 6px;background:var(--line)}
+
+.pane{
+  min-width:0;
+  overflow-y:auto;
+  padding:26px 40px 36px;
+}
+.view[hidden]{display:none}
+
+/* ── 通用排版 ───────────────────────────────────────────────────────── */
+.pane-title{margin:0 0 10px;font-size:20px;font-weight:600;letter-spacing:.2px}
+.pane-sub{margin:0 0 22px;color:var(--text-2);font-size:13px;line-height:1.65}
+.visually-hidden{
+  position:absolute;width:1px;height:1px;
+  margin:-1px;padding:0;overflow:hidden;
+  clip:rect(0 0 0 0);white-space:nowrap;border:0;
+}
+.section{margin-top:24px}
+.section-title{margin:0 0 10px;font-size:13.5px;font-weight:600;color:var(--text)}
+.hint{margin:8px 0 0;color:var(--text-3);font-size:11.5px;line-height:1.6}
+.dim{color:var(--text-3)}
+
+/* ── 视图 A：提供商列表 ─────────────────────────────────────────────── */
+.row-list{display:flex;flex-direction:column;gap:10px}
+.prov-row{
+  display:flex;
+  align-items:center;
+  gap:10px;
+  min-height:56px;
+  padding:10px 14px;
+  background:rgba(255,255,255,.015);
+  border:1px solid var(--line);
+  border-radius:var(--radius-card);
+}
+.prov-row:hover{border-color:var(--line-strong)}
+.prov-main{display:flex;align-items:center;gap:8px;min-width:0;flex:1}
+.prov-name{
+  font-size:14.5px;
+  font-weight:500;
+  white-space:nowrap;
+  overflow:hidden;
+  text-overflow:ellipsis;
+}
+.tag{
+  flex:none;
+  padding:2px 7px;
+  border-radius:6px;
+  font-size:10.5px;
+  color:var(--text-3);
+  background:rgba(255,255,255,.06);
+  border:1px solid var(--line);
+}
+.dot{
+  width:7px;height:7px;border-radius:50%;
+  background:var(--ok);
+  flex:none;
+}
+.dot.is-off{background:var(--text-3)}
+.status{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--ok);white-space:nowrap}
+.prov-actions{display:flex;align-items:center;gap:8px;flex:none}
+.btn-soft{
+  padding:6px 13px;
+  border-radius:8px;
+  font-size:12px;
+  color:var(--text);
+  background:var(--panel-3);
+  transition:filter .15s ease;
+}
+.btn-soft:hover{filter:brightness(1.15)}
+.btn-danger{
+  padding:6px 8px;
+  border-radius:8px;
+  font-size:12px;
+  color:var(--danger);
+}
+.btn-danger:hover{background:rgba(255,90,95,.10)}
+
+.add-dashed{
+  width:100%;
+  margin-top:12px;
+  padding:14px;
+  display:flex;align-items:center;justify-content:center;gap:6px;
+  border:1px dashed rgba(255,255,255,.22);
+  border-radius:var(--radius-card);
+  color:var(--text);
+  font-size:13px;
+  transition:background .15s ease,border-color .15s ease;
+}
+.add-dashed:hover{background:rgba(255,255,255,.03);border-color:rgba(255,255,255,.34)}
+.add-dashed .plus{font-size:15px;opacity:.8}
+
+/* ── 视图 B：添加提供商 ─────────────────────────────────────────────── */
+.tabs{
+  display:inline-flex;
+  gap:4px;
+  max-width:100%;
+  padding:4px;
+  background:rgba(0,0,0,.16);
+  border:1px solid var(--line);
+  border-radius:12px;
+  margin-bottom:22px;
+}
+.tab{
+  padding:9px 18px;
+  border-radius:9px;
+  font-size:13px;
+  color:var(--text-2);
+  text-align:center;
+  white-space:nowrap;
+  transition:background .15s ease,color .15s ease;
+}
+.tab:hover{color:var(--text)}
+.tab.is-active{background:var(--panel-3);color:var(--text);font-weight:600}
+
+.field{margin-bottom:16px}
+.field-label{
+  display:flex;align-items:center;gap:6px;
+  margin:0 0 8px;
+  font-size:12.5px;
+  color:var(--text-2);
+}
+.qmark{
+  width:15px;height:15px;
+  display:inline-grid;place-items:center;
+  border-radius:50%;
+  font-size:9.5px;
+  color:var(--text-3);
+  border:1px solid var(--line-strong);
+}
+.input,.select{
+  width:100%;
+  height:44px;
+  padding:0 13px;
+  border-radius:var(--radius-input);
+  background:var(--panel-2);
+  border:1px solid rgba(255,255,255,.05);
+  color:var(--text);
+  font-size:13px;
+  transition:border-color .15s ease,background .15s ease;
+}
+.input:hover,.select:hover{background:#2B2B2D}
+.input:focus,.select:focus{border-color:rgba(255,255,255,.24);outline:none;background:#2B2B2D}
+.select{
+  appearance:none;
+  padding-right:38px;
+  background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%239a9aa0' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M6 9l6 6 6-6'/></svg>");
+  background-repeat:no-repeat;
+  background-position:right 13px center;
+}
+.select:disabled,.input:disabled{color:var(--text-3);cursor:not-allowed}
+.field-row{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.field-hint{margin:8px 0 0;font-size:11.5px;line-height:1.6;color:var(--text-3)}
+.field-warn{
+  margin:10px 0 0;
+  font-size:12px;
+  line-height:1.6;
+  color:var(--warn);
+}
+
+/* 折叠块 */
+.collapse-head{
+  display:flex;align-items:center;gap:8px;
+  margin:22px 0 14px;
+  font-size:13px;
+  color:var(--text-2);
+}
+.collapse-head .chev{
+  width:14px;height:14px;
+  transition:transform .18s ease;
+}
+.collapse-head[aria-expanded="true"] .chev{transform:rotate(90deg)}
+.collapse-body[hidden]{display:none}
+
+/* 模型目录 */
+.catalog-head{
+  display:flex;align-items:center;justify-content:space-between;
+  gap:12px;margin:22px 0 10px;
+}
+.catalog-head h3{margin:0;font-size:13.5px;font-weight:600}
+.btn-ghost{
+  padding:5px 10px;
+  border-radius:8px;
+  font-size:12px;
+  color:var(--text-2);
+}
+.btn-ghost:hover{background:var(--panel-2);color:var(--text)}
+.btn-ghost:disabled{color:var(--text-3);cursor:not-allowed;background:none}
+.empty-box{
+  padding:16px 18px;
+  border:1px dashed rgba(255,255,255,.16);
+  border-radius:12px;
+  color:var(--text-3);
+  font-size:12px;
+  text-align:center;
+  line-height:1.6;
+}
+.model-list{display:flex;flex-direction:column;gap:12px}
+.model-list:empty{margin:0}
+
+/* 模型行：对应截图里「模型目录」展开后的编辑卡 */
+.model-row{
+  padding:14px;
+  border:1px solid var(--line);
+  border-radius:12px;
+  background:rgba(255,255,255,.015);
+}
+.model-row-top{
+  display:grid;
+  grid-template-columns:22px minmax(0,1fr) minmax(0,1fr) 30px;
+  gap:10px;
+  align-items:center;
+}
+.drag{
+  color:var(--text-3);
+  font-size:15px;
+  line-height:1;
+  display:grid;place-items:center;
+  cursor:grab;
+  user-select:none;
+}
+.model-row .input{height:40px;font-size:12.5px}
+.icon-del{
+  width:30px;height:30px;
+  display:grid;place-items:center;
+  border-radius:8px;
+  color:var(--text-3);
+  transition:color .15s ease,background .15s ease;
+}
+.icon-del:hover{color:var(--danger);background:rgba(255,90,95,.10)}
+.icon-del svg{width:15px;height:15px}
+.model-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:14px}
+.model-grid .field{margin:0}
+.model-grid .input{height:40px}
+.model-row-bottom{
+  display:flex;flex-wrap:wrap;align-items:center;gap:18px;
+  margin-top:14px;
+}
+.inline-label{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--text-2)}
+.check{
+  display:inline-flex;align-items:center;gap:6px;
+  font-size:12px;color:var(--text-2);cursor:pointer;
+}
+.check input{
+  appearance:none;
+  width:16px;height:16px;
+  border-radius:5px;
+  border:1px solid var(--line-strong);
+  background:var(--panel-2);
+  display:grid;place-items:center;
+  cursor:pointer;
+  transition:background .15s ease,border-color .15s ease;
+}
+.check input:checked{background:var(--accent);border-color:var(--accent)}
+.check input:checked::after{
+  content:"";
+  width:8px;height:5px;
+  border-left:2px solid var(--accent-ink);
+  border-bottom:2px solid var(--accent-ink);
+  transform:translateY(-1px) rotate(-45deg);
+}
+.switch{display:inline-flex;align-items:center;cursor:pointer}
+.switch input{
+  appearance:none;
+  position:relative;
+  width:36px;height:21px;
+  border-radius:999px;
+  background:var(--panel-3);
+  transition:background .18s ease;
+  cursor:pointer;
+}
+.switch input::after{
+  content:"";
+  position:absolute;top:2.5px;left:2.5px;
+  width:16px;height:16px;
+  border-radius:50%;
+  background:#fff;
+  transition:transform .18s ease;
+}
+.switch input:checked{background:var(--ok)}
+.switch input:checked::after{transform:translateX(15px)}
+
+.btn-add-model{
+  margin-top:12px;
+  padding:8px 14px;
+  border-radius:9px;
+  font-size:12.5px;
+  color:var(--text);
+  background:var(--panel-3);
+  display:inline-flex;align-items:center;gap:6px;
+}
+.btn-add-model:hover{filter:brightness(1.15)}
+
+/* 底部操作栏 */
+.pane-foot{
+  display:flex;
+  justify-content:flex-end;
+  gap:10px;
+  margin-top:28px;
+  padding-top:20px;
+  border-top:1px solid var(--line);
+}
+.btn-outline{
+  min-width:92px;
+  padding:11px 18px;
+  border-radius:var(--radius-btn);
+  font-size:13px;
+  color:var(--text-2);
+  border:1px solid var(--line-strong);
+  transition:background .15s ease,color .15s ease;
+}
+.btn-outline:hover{background:var(--panel-2);color:var(--text)}
+.btn-primary{
+  min-width:118px;
+  padding:11px 18px;
+  border-radius:var(--radius-btn);
+  font-size:13px;
+  font-weight:600;
+  color:var(--accent-ink);
+  background:var(--accent);
+  transition:filter .15s ease,opacity .15s ease;
+}
+.btn-primary:hover{filter:brightness(1.04)}
+.btn-primary:disabled{
+  color:var(--text-3);
+  background:var(--panel-2);
+  border:1px solid var(--line);
+  cursor:not-allowed;
+  filter:none;
+}
+
+/* ── toast ─────────────────────────────────────────────────────────── */
+.toast{
+  position:fixed;
+  left:50%;
+  bottom:28px;
+  transform:translate(-50%,12px);
+  padding:10px 16px;
+  border-radius:10px;
+  background:#3A3A3D;
+  border:1px solid var(--line-strong);
+  color:var(--text);
+  font-size:12.5px;
+  box-shadow:0 12px 32px rgba(0,0,0,.45);
+  opacity:0;
+  pointer-events:none;
+  transition:opacity .2s ease,transform .2s ease;
+  z-index:20;
+}
+.toast.is-on{opacity:1;transform:translate(-50%,0)}
+
+/* =========================================================================
+   自适应
+   ≥1024px  双栏弹窗
+   768–1023 单栏，导航变横向胶囊条
+   <768     全屏，表单压成一列，底部操作吸底
+   ========================================================================= */
+@media (max-width:1023px){
+  .stage{padding:0}
+  .sheet{
+    width:100%;
+    height:100vh;
+    height:100dvh;
+    border-radius:0;
+    border:0;
+    box-shadow:none;
+  }
+  .btn-back{display:grid}
+  .sheet-head{padding:14px 16px}
+  .sheet-body{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr)}
+  .rail{
+    position:relative;
+    flex-direction:row;
+    gap:6px;
+    padding:2px 14px 12px;
+    overflow-x:auto;
+    overflow-y:hidden;
+    border-bottom:1px solid var(--line);
+    scrollbar-width:none;
+  }
+  .rail::-webkit-scrollbar{display:none}
+  /* 右侧还有内容时渐隐提示（遮罩不拦截点击） */
+  .rail.is-scrollable::after{
+    content:"";
+    position:absolute;
+    top:0;right:0;bottom:12px;
+    width:22px;
+    pointer-events:none;
+    z-index:2;
+    background:linear-gradient(270deg,var(--panel),rgba(44,44,46,0));
+  }
+  .rail.at-end::after{display:none}
+  .rail-item{flex:none;white-space:nowrap;padding:8px 12px;font-size:13px}
+  .rail-sep{display:none}
+  .pane{padding:22px 24px 30px}
+  .pane-foot{
+    position:sticky;
+    bottom:0;
+    margin-top:24px;
+    padding:14px 0 max(14px,env(safe-area-inset-bottom));
+    background:rgba(44,44,46,.94);
+    -webkit-backdrop-filter:blur(12px);
+    backdrop-filter:blur(12px);
+    border-top:1px solid var(--line);
+  }
+}
+@media (max-width:767px){
+  .sheet-head h1{font-size:17px}
+  .btn-config{display:none}
+  .pane{padding:18px 16px 24px}
+  .pane-title{font-size:18px}
+  .tabs{overflow-x:auto;scrollbar-width:none}
+  .tabs::-webkit-scrollbar{display:none}
+  .tab{white-space:nowrap;flex:none;min-width:132px}
+  .field-row{grid-template-columns:1fr}
+  .prov-row{min-height:52px;padding:9px 12px}
+  .prov-name{font-size:14px}
+  .model-row-top{grid-template-columns:20px minmax(0,1fr) 30px;gap:8px;
+    grid-template-areas:"drag id del" "drag name del";row-gap:8px}
+  .model-row-top > .drag{grid-area:drag}
+  .model-row-top > input[aria-label="模型 ID"]{grid-area:id}
+  .model-row-top > input[aria-label="显示名称"]{grid-area:name}
+  .model-row-top > .icon-del{grid-area:del;align-self:start}
+  .model-grid{grid-template-columns:1fr}
+  .model-row-bottom{gap:12px}
+  .pane-foot .btn-outline,.pane-foot .btn-primary{flex:1}
+}
+@media (prefers-reduced-motion:reduce){
+  *{transition:none!important}
+}
+</style>
+</head>
+<body>
+
+<!-- ===================== 设置面板（宽屏居中 / 窄屏全屏） ===================== -->
+<div class="stage">
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
+
+    <header class="sheet-head">
+      <button class="btn-back" type="button" id="btnBack" aria-label="返回">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 5L7.5 12l7 7"/></svg>
+      </button>
+      <h1 id="sheetTitle">设置</h1>
+      <div class="head-meta">
+        <button class="btn-config" type="button" id="btnConfigFile">打开配置文件</button>
+        <button class="btn-close" type="button" id="btnClose" aria-label="关闭">×</button>
+      </div>
+    </header>
+
+    <div class="sheet-body">
+      <!-- 左侧导航：宽屏竖排 / 窄屏横排胶囊 -->
+      <nav class="rail" aria-label="设置导航">
+        <button class="rail-item" type="button">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="8.5" r="3.2"/><path d="M5 19.5c.6-3.3 3.4-5.4 7-5.4s6.4 2.1 7 5.4" stroke-linecap="round"/></svg>
+          账号与余额
+        </button>
+        <button class="rail-item" type="button">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="3"/><path d="M12 3.5v2.6M12 17.9v2.6M3.5 12h2.6M17.9 12h2.6M6 6l1.8 1.8M16.2 16.2L18 18M18 6l-1.8 1.8M7.8 16.2L6 18" stroke-linecap="round"/></svg>
+          通用设置
+        </button>
+        <button class="rail-item" type="button">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="4" y="6" width="16" height="12" rx="3"/><circle cx="9" cy="12" r="1.2" fill="currentColor" stroke="none"/><circle cx="15" cy="12" r="1.2" fill="currentColor" stroke="none"/><path d="M12 6V3.6" stroke-linecap="round"/></svg>
+          QQ 机器人
+        </button>
+        <button class="rail-item is-active" type="button" aria-current="page">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M12 3.6l7.4 4.2v8.4L12 20.4 4.6 16.2V7.8z" stroke-linejoin="round"/><path d="M4.6 7.8L12 12l7.4-4.2M12 12v8.4" stroke-linejoin="round"/></svg>
+          模型
+        </button>
+        <button class="rail-item" type="button">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="4" y="4" width="7" height="7" rx="2"/><rect x="13" y="4" width="7" height="7" rx="2"/><rect x="4" y="13" width="7" height="7" rx="2"/><path d="M16.5 13.6v6.8M13.1 17h6.8" stroke-linecap="round"/></svg>
+          内置插件
+        </button>
+        <button class="rail-item" type="button">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="9" cy="8.5" r="2.8"/><path d="M3.8 19c.5-2.9 2.7-4.7 5.4-4.7 2.6 0 4.7 1.8 5.3 4.7" stroke-linecap="round"/><path d="M16.4 7.3l1 2.1 2.3.3-1.7 1.6.4 2.3-2-1.1-2 1.1.4-2.3-1.7-1.6 2.3-.3z" stroke-linejoin="round"/></svg>
+          Agent 预设
+        </button>
+        <button class="rail-item" type="button">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="8.4"/><path d="M3.6 12h16.8M12 3.6c2.6 2.4 3.9 5.3 3.9 8.4S14.6 18 12 20.4C9.4 18 8.1 15.1 8.1 12S9.4 6 12 3.6z"/></svg>
+          全局规则
+        </button>
+        <button class="rail-item" type="button">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="4" y="4" width="6.6" height="6.6" rx="1.8"/><rect x="13.4" y="4" width="6.6" height="6.6" rx="1.8"/><rect x="4" y="13.4" width="6.6" height="6.6" rx="1.8"/><rect x="13.4" y="13.4" width="6.6" height="6.6" rx="1.8"/></svg>
+          插件市场
+        </button>
+        <div class="rail-sep" aria-hidden="true"></div>
+        <button class="rail-item" type="button">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h13M4 12h10M4 16h13"/><path d="M17.5 9.5L20 12l-2.5 2.5"/></svg>
+          流式折叠
+        </button>
+      </nav>
+
+      <main class="pane">
+
+        <!-- ================= 视图 A：模型列表 ================= -->
+        <section class="view" id="viewList" aria-labelledby="titleList">
+          <h2 class="pane-title" id="titleList">模型</h2>
+          <p class="pane-sub">填入各提供商的 API 密钥即可使用其模型。</p>
+
+          <div class="row-list" id="providerList">
+            <!-- 账号行 -->
+            <div class="prov-row">
+              <div class="prov-main"><span class="prov-name">DeepSeek 账号</span></div>
+              <span class="status"><span class="dot"></span>已登录</span>
+            </div>
+
+            <!-- 内置 / 自定义提供商（演示数据） -->
+            <div class="prov-row" data-provider="deepseek">
+              <div class="prov-main"><span class="prov-name">DeepSeek</span><span class="dot"></span></div>
+              <div class="prov-actions">
+                <button class="btn-soft" type="button" data-edit="preset">编辑</button>
+              </div>
+            </div>
+            <div class="prov-row" data-provider="flymiku">
+              <div class="prov-main"><span class="prov-name">flymiku</span><span class="tag">自定义</span><span class="dot"></span></div>
+              <div class="prov-actions">
+                <button class="btn-soft" type="button" data-edit="custom">编辑</button>
+                <button class="btn-danger" type="button" data-delete>删除</button>
+              </div>
+            </div>
+            <div class="prov-row" data-provider="kouri">
+              <div class="prov-main"><span class="prov-name">kouri</span><span class="tag">自定义</span><span class="dot"></span></div>
+              <div class="prov-actions">
+                <button class="btn-soft" type="button" data-edit="custom">编辑</button>
+                <button class="btn-danger" type="button" data-delete>删除</button>
+              </div>
+            </div>
+          </div>
+
+          <button class="add-dashed" type="button" id="btnAddProvider">
+            <span class="plus">＋</span> 添加模型提供商
+          </button>
+        </section>
+
+        <!-- ================= 视图 B：添加提供商 ================= -->
+        <section class="view" id="viewAdd" aria-labelledby="titleAdd" hidden>
+          <h2 class="pane-title visually-hidden" id="titleAdd">添加模型提供商</h2>
+
+          <div class="tabs" role="tablist" aria-label="提供商类型">
+            <button class="tab is-active" type="button" role="tab" id="tabPreset" aria-selected="true" aria-controls="panelPreset" data-tab="preset">第三方模型提供商</button>
+            <button class="tab" type="button" role="tab" id="tabCustom" aria-selected="false" aria-controls="panelCustom" data-tab="custom">自定义模型 API</button>
+          </div>
+
+          <!-- ---- tab 1：第三方模型提供商 ---- -->
+          <div role="tabpanel" id="panelPreset" aria-labelledby="tabPreset">
+            <p class="pane-sub">从内置目录中选择 OpenAI、Anthropic、Kimi 等提供商，填入其 API 密钥即可使用。</p>
+
+            <div class="field">
+              <label class="field-label" for="presetSelect">提供商</label>
+              <select class="select" id="presetSelect">
+                <option value="amazon-bedrock">amazon-bedrock</option>
+                <option value="openai">openai</option>
+                <option value="anthropic">anthropic</option>
+                <option value="deepseek">deepseek</option>
+                <option value="google">google</option>
+                <option value="moonshot">moonshot</option>
+              </select>
+            </div>
+
+            <div class="field">
+              <label class="field-label" for="presetKey">API 密钥 <span class="qmark" title="密钥只保存在本机">?</span></label>
+              <input class="input" id="presetKey" type="password" autocomplete="off" placeholder="留空使用环境认证（AWS_BEARER_TOKEN_BEDROCK）">
+              <p class="field-warn">未检测到环境变量。请填写 API 密钥，或设置环境变量 AWS_BEARER_TOKEN_BEDROCK。</p>
+            </div>
+
+            <button class="collapse-head" type="button" id="btnAdvanced" aria-expanded="true" aria-controls="advancedBody">
+              <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg>
+              自定义设置
+            </button>
+
+            <div class="collapse-body" id="advancedBody">
+              <div class="field">
+                <label class="field-label" for="presetBaseUrl">API 地址</label>
+                <input class="input" id="presetBaseUrl" type="url" autocomplete="off" placeholder="由提供方配置地址">
+                <p class="field-hint">提供方地址配置：AWS_REGION, AWS_DEFAULT_REGION</p>
+              </div>
+
+              <div class="field">
+                <label class="field-label" for="presetRetry">重试策略</label>
+                <select class="select" id="presetRetry">
+                  <option>默认（仅临时错误）</option>
+                  <option>始终重试</option>
+                  <option>从不重试</option>
+                </select>
+              </div>
+
+              <div class="catalog-head">
+                <h3>模型目录</h3>
+                <button class="btn-ghost" type="button" data-fetch-models>获取可用模型</button>
+              </div>
+              <div class="empty-box" data-catalog-empty>模型选择器中将不显示任何模型；目录外 ID 仍可直接发送。</div>
+              <div class="model-list" data-model-list></div>
+              <button class="btn-add-model" type="button" data-add-model><span>＋</span> 添加模型</button>
+            </div>
+          </div>
+
+          <!-- ---- tab 2：自定义模型 API ---- -->
+          <div role="tabpanel" id="panelCustom" aria-labelledby="tabCustom" hidden>
+            <p class="pane-sub">连接中转站、自部署服务或其他兼容 OpenAI / Anthropic / Gemini 协议的接口，需填写 API 地址、协议和模型。</p>
+
+            <div class="field">
+              <label class="field-label" for="customId">Provider ID</label>
+              <input class="input" id="customId" type="text" autocomplete="off" placeholder="acme-gateway">
+              <p class="field-hint">以小写字母开头的标识，在请求中唯一标识该提供商，并用于派生凭据名。</p>
+            </div>
+
+            <div class="field">
+              <label class="field-label" for="customName">显示名称</label>
+              <input class="input" id="customName" type="text" autocomplete="off" placeholder="显示名称">
+            </div>
+
+            <div class="field">
+              <label class="field-label" for="customBaseUrl">API 地址</label>
+              <input class="input" id="customBaseUrl" type="url" autocomplete="off" placeholder="https://gateway.example/v1">
+            </div>
+
+            <div class="field">
+              <label class="field-label" for="customProtocol">API 协议</label>
+              <select class="select" id="customProtocol">
+                <option>OpenAI Chat Completions</option>
+                <option>Anthropic Messages</option>
+                <option>Gemini</option>
+              </select>
+            </div>
+
+            <div class="field">
+              <label class="field-label" for="customKey">API 密钥</label>
+              <input class="input" id="customKey" type="password" autocomplete="off" placeholder="输入 API 密钥">
+            </div>
+
+            <div class="catalog-head">
+              <h3>模型目录</h3>
+              <button class="btn-ghost" type="button" id="btnFetchCustom" disabled data-fetch-models>获取可用模型</button>
+            </div>
+            <div class="empty-box" data-catalog-empty>模型选择器中将不显示任何模型；目录外 ID 仍可直接发送。</div>
+            <div class="model-list" data-model-list></div>
+            <button class="btn-add-model" type="button" data-add-model><span>＋</span> 添加模型</button>
+          </div>
+
+          <footer class="pane-foot">
+            <button class="btn-outline" type="button" id="btnCancel">取消</button>
+            <button class="btn-primary" type="button" id="btnCreate" disabled>创建提供商</button>
+          </footer>
+        </section>
+
+      </main>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<!-- 模型行模板：对应截图「模型目录」展开后的编辑卡 -->
+<template id="tplModelRow">
+  <div class="model-row">
+    <div class="model-row-top">
+      <span class="drag" title="拖动排序" aria-hidden="true">≡</span>
+      <input class="input" type="text" placeholder="模型 ID" aria-label="模型 ID">
+      <input class="input" type="text" placeholder="显示名称" aria-label="显示名称">
+      <button class="icon-del" type="button" aria-label="删除该模型">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9.5 7V5.4c0-.8.6-1.4 1.4-1.4h2.2c.8 0 1.4.6 1.4 1.4V7"/><path d="M6.5 7l.8 11.2c.1 1 .9 1.8 1.9 1.8h5.6c1 0 1.8-.8 1.9-1.8L17.5 7"/><path d="M10.5 11v5M13.5 11v5"/></svg>
+      </button>
+    </div>
+
+    <div class="model-grid">
+      <div class="field">
+        <label class="field-label">上下文窗口</label>
+        <input class="input" type="text" placeholder="1M" aria-label="上下文窗口">
+      </div>
+      <div class="field">
+        <label class="field-label">最大输出 token 数</label>
+        <input class="input" type="text" placeholder="128K" aria-label="最大输出 token 数">
+      </div>
+    </div>
+
+    <div class="model-row-bottom">
+      <div class="inline-label">
+        输入类型
+        <label class="check"><input type="checkbox" checked> 文本</label>
+        <label class="check"><input type="checkbox"> 图片</label>
+      </div>
+      <div class="inline-label" style="margin-left:auto">
+        推理等级
+        <span class="qmark" title="开启后向模型传递推理/思考参数">?</span>
+        <label class="switch"><input type="checkbox" aria-label="推理等级"></label>
+      </div>
+    </div>
+  </div>
+</template>
+
+<script>
+(function () {
+  'use strict';
+
+  var $ = function (sel, root) { return (root || document).querySelector(sel); };
+  var $$ = function (sel, root) { return Array.prototype.slice.call((root || document).querySelectorAll(sel)); };
+
+  /* ---------- 小工具 ---------- */
+  var toastTimer = null;
+  function toast(text) {
+    var el = $('#toast');
+    el.textContent = text;
+    el.classList.add('is-on');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { el.classList.remove('is-on'); }, 2200);
+  }
+
+  /* ---------- 视图切换 ---------- */
+  var viewList = $('#viewList');
+  var viewAdd = $('#viewAdd');
+  var sheetTitle = $('#sheetTitle');
+  var pane = $('.pane');
+
+  function showList() {
+    viewAdd.hidden = true;
+    viewList.hidden = false;
+    sheetTitle.textContent = '设置';
+    pane.scrollTop = 0;
+  }
+  function showAdd(tab) {
+    viewList.hidden = true;
+    viewAdd.hidden = false;
+    sheetTitle.textContent = '设置';
+    switchTab(tab || 'preset');
+    syncCreateButton();
+    pane.scrollTop = 0;
+  }
+
+  /* ---------- tab 切换 ---------- */
+  var tabs = $$('.tab');
+  var panelPreset = $('#panelPreset');
+  var panelCustom = $('#panelCustom');
+
+  function switchTab(name) {
+    tabs.forEach(function (t) {
+      var on = t.dataset.tab === name;
+      t.classList.toggle('is-active', on);
+      t.setAttribute('aria-selected', on ? 'true' : 'false');
+    });
+    panelPreset.hidden = name !== 'preset';
+    panelCustom.hidden = name !== 'custom';
+  }
+  tabs.forEach(function (t) {
+    t.addEventListener('click', function () {
+      switchTab(t.dataset.tab);
+      syncCreateButton();
+    });
+  });
+
+  /* ---------- 折叠「自定义设置」 ---------- */
+  var btnAdvanced = $('#btnAdvanced');
+  var advancedBody = $('#advancedBody');
+  btnAdvanced.addEventListener('click', function () {
+    var open = btnAdvanced.getAttribute('aria-expanded') === 'true';
+    btnAdvanced.setAttribute('aria-expanded', open ? 'false' : 'true');
+    advancedBody.hidden = open;
+  });
+
+  /* ---------- 模型目录：新增 / 删除行 ---------- */
+  var tpl = $('#tplModelRow');
+
+  function syncCatalogEmpty(listEl, emptyEl) {
+    emptyEl.hidden = listEl.children.length > 0;
+  }
+  function addModelRow(button) {
+    var panel = button.closest('[role="tabpanel"]');
+    var list = $('[data-model-list]', panel);
+    var empty = $('[data-catalog-empty]', panel);
+    list.appendChild(tpl.content.cloneNode(true));
+    syncCatalogEmpty(list, empty);
+    var last = list.lastElementChild;
+    var input = $('input[aria-label="模型 ID"]', last);
+    if (input) input.focus({ preventScroll: true });
+    last.scrollIntoView({ block: 'nearest' });
+  }
+  $$('[data-add-model]').forEach(function (btn) {
+    btn.addEventListener('click', function () { addModelRow(btn); });
+  });
+  document.addEventListener('click', function (e) {
+    var del = e.target.closest('.icon-del');
+    if (!del) return;
+    var row = del.closest('.model-row');
+    var panel = del.closest('[role="tabpanel"]');
+    row.remove();
+    syncCatalogEmpty($('[data-model-list]', panel), $('[data-catalog-empty]', panel));
+  });
+
+  /* ---------- 「获取可用模型」：仅占位反馈 ---------- */
+  $$('[data-fetch-models]').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      if (btn.disabled) return;
+      toast('演示稿：这里会向该地址拉取模型列表（本页面不联网）。');
+    });
+  });
+
+  /* ---------- 表单校验：决定「创建提供商」是否可用 ---------- */
+  var customId = $('#customId');
+  var customBaseUrl = $('#customBaseUrl');
+  var presetSelect = $('#presetSelect');
+  var btnCreate = $('#btnCreate');
+  var btnFetchCustom = $('#btnFetchCustom');
+
+  function syncCreateButton() {
+    var isCustom = !panelCustom.hidden;
+    var valid;
+    if (isCustom) {
+      valid = customId.value.trim().length > 0 && customBaseUrl.value.trim().length > 0;
+      btnFetchCustom.disabled = customBaseUrl.value.trim().length === 0;
+      btnFetchCustom.title = btnFetchCustom.disabled ? '先填写 API 地址' : '';
+    } else {
+      valid = presetSelect.value.length > 0;
+    }
+    btnCreate.disabled = !valid;
+  }
+  [customId, customBaseUrl].forEach(function (el) {
+    el.addEventListener('input', syncCreateButton);
+  });
+  presetSelect.addEventListener('change', syncCreateButton);
+
+  /* ---------- 打开添加视图 ---------- */
+  $('#btnAddProvider').addEventListener('click', function () {
+    $('#customId').value = '';
+    $('#customName').value = '';
+    $('#customBaseUrl').value = '';
+    showAdd('preset');
+  });
+
+  /* ---------- 列表里的「编辑 / 删除」 ---------- */
+  document.addEventListener('click', function (e) {
+    var editBtn = e.target.closest('[data-edit]');
+    if (editBtn) {
+      var editName = editBtn.closest('.prov-row').dataset.provider;
+      showAdd(editBtn.dataset.edit);
+      if (editBtn.dataset.edit === 'custom') {
+        $('#customId').value = 'acme-gateway';
+        $('#customName').value = editName || '自定义';
+        $('#customBaseUrl').value = 'https://gateway.example/v1';
+        syncCreateButton();
+      }
+      return;
+    }
+    var delBtn = e.target.closest('[data-delete]');
+    if (delBtn) {
+      var row = delBtn.closest('.prov-row');
+      var name = row.querySelector('.prov-name').textContent;
+      row.remove();
+      toast('演示稿：已移除「' + name + '」（实际应用需要二次确认）。');
+    }
+  });
+
+  /* ---------- 取消 / 创建 / 关闭 / 配置文件 ---------- */
+  $('#btnCancel').addEventListener('click', showList);
+  $('#btnBack').addEventListener('click', function () {
+    if (!viewAdd.hidden) showList(); else toast('演示稿：返回上一级。');
+  });
+  $('#btnCreate').addEventListener('click', function () {
+    if ($('#btnCreate').disabled) return;
+    var isCustom = !panelCustom.hidden;
+    var name = isCustom ? ($('#customName').value.trim() || $('#customId').value.trim()) : presetSelect.value;
+    toast('演示稿：将创建提供商「' + name + '」（本页面不保存数据）。');
+  });
+  $('#btnClose').addEventListener('click', function () { toast('演示稿：这里会关闭设置面板。'); });
+  $('#btnConfigFile').addEventListener('click', function () { toast('演示稿：这里会打开配置文件。'); });
+
+  /* ---------- 初始状态 ---------- */
+  syncCreateButton();
+
+  // 窄屏导航是横向滚动条：把当前页签滚到可视区中间，并用两端渐隐提示可滑动
+  var rail = $('.rail');
+  var activeRail = $('.rail-item.is-active');
+  function syncRail() {
+    if (!rail) return;
+    var max = rail.scrollWidth - rail.clientWidth;
+    rail.classList.toggle('is-scrollable', max > 1);
+    rail.classList.toggle('at-start', rail.scrollLeft <= 1);
+    rail.classList.toggle('at-end', rail.scrollLeft >= max - 1);
+  }
+  if (rail && activeRail && rail.scrollWidth > rail.clientWidth) {
+    // 让当前页签落在可视区左端，避免从半截文字开始
+    rail.scrollLeft = Math.max(0, activeRail.offsetLeft - 14);
+  }
+  if (rail) {
+    rail.addEventListener('scroll', syncRail, { passive: true });
+    window.addEventListener('resize', syncRail);
+    syncRail();
+  }
+})();
+</script>
+</body>
+</html>

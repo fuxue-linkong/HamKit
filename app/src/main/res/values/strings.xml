@@ -616,4 +616,19 @@
     <string name="ai_model_none_selected">No model selected</string>
     <string name="ai_model_saving">Saving…</string>
     <string name="ai_model_empty_hint">No models yet. Tap "New model" below.</string>
+    <string name="ai_model_providers_hint">Add an API key for each provider to use its models.</string>
+    <string name="ai_model_editor_add">Add model provider</string>
+    <string name="ai_model_editor_edit">Edit model provider</string>
+    <string name="ai_model_editor_create">Create provider</string>
+    <string name="ai_model_context_window">Context window</string>
+    <string name="ai_model_max_output">Max output tokens</string>
+    <string name="ai_model_input_types">Input types</string>
+    <string name="ai_model_text">Text</string>
+    <string name="ai_model_image">Image</string>
+    <string name="ai_model_reasoning">Reasoning level</string>
+    <string name="ai_model_reasoning_default">Follow default</string>
+    <string name="ai_model_key_saved">Saved: %1$s</string>
+    <string name="ai_model_custom_tag">Custom</string>
+    <string name="ai_model_current_model">Current model</string>
+    <string name="ai_model_provider_key">API key</string>
 </resources>

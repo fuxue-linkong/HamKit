@@ -102,6 +102,11 @@ class AiProfileStore(context: Context) {
                             put("id", entry.id)
                             put("modelId", entry.modelId)
                             entry.displayName?.let { put("displayName", it) }
+                            // 模型级可选字段：为空时不写，保持旧数据格式最小化
+                            entry.contextWindow?.let { put("contextWindow", it) }
+                            entry.maxOutputTokens?.let { put("maxOutputTokens", it) }
+                            entry.vision?.let { put("vision", it) }
+                            entry.reasoningEffort?.let { put("reasoningEffort", it.name) }
                         })
                     }
                 })
@@ -132,6 +137,17 @@ class AiProfileStore(context: Context) {
                             id = entry.optString("id").takeIf { it.isNotBlank() } ?: "m$index",
                             modelId = modelId,
                             displayName = entry.optString("displayName").takeIf { it.isNotBlank() },
+                            // has() 区分「未设置」与 0/false，兼容旧数据
+                            contextWindow = entry.takeIf { it.has("contextWindow") }
+                                ?.optInt("contextWindow")?.takeIf { it > 0 },
+                            maxOutputTokens = entry.takeIf { it.has("maxOutputTokens") }
+                                ?.optInt("maxOutputTokens")?.takeIf { it > 0 },
+                            vision = entry.takeIf { it.has("vision") }?.optBoolean("vision"),
+                            reasoningEffort = entry.optString("reasoningEffort")
+                                .takeIf { it.isNotBlank() }
+                                ?.let { name ->
+                                    AiReasoningEffort.entries.firstOrNull { it.name == name }
+                                },
                         ),
                     )
                 }

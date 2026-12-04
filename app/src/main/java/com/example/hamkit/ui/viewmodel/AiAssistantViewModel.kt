@@ -450,14 +450,15 @@ class AiAssistantViewModel(application: Application) : AndroidViewModel(applicat
     fun send() {
         val state = _uiState.value
         if (state.isStreaming) return
-        val activeModelId = state.profiles
-            .firstOrNull { it.id == state.activeProfileId }
-            ?.currentModelId
-            .orEmpty()
+        val activeProfile = state.profiles.firstOrNull { it.id == state.activeProfileId }
+        val activeModelId = activeProfile?.currentModelId.orEmpty()
         val hasImage = state.attachments.any {
             it.kind == AiAttachmentKind.IMAGE && it.status == AiAttachmentStatus.READY
         }
-        if (hasImage && modelVisionSupport(activeModelId) == false) {
+        // 模型级「输入类型」优先；没设置时退回按模型名的启发式判断
+        val visionSupport = activeProfile?.currentEntry?.vision
+            ?: modelVisionSupport(activeModelId)
+        if (hasImage && visionSupport == false) {
             _uiState.update {
                 it.copy(
                     error = "当前模型不支持图片输入，请切换到视觉模型" +
@@ -965,6 +966,28 @@ class AiAssistantViewModel(application: Application) : AndroidViewModel(applicat
     fun setReasoningEffort(effort: AiReasoningEffort) {
         _uiState.update { it.copy(config = it.config.copy(reasoningEffort = effort)) }
         configStore.save(_uiState.value.config)
+        // 模型条目显式设置过推理等级时同步更新，否则下次 applyTo 会把这次选择覆盖回去
+        syncReasoningEffortToEntry(effort)
+    }
+
+    private fun syncReasoningEffortToEntry(effort: AiReasoningEffort) {
+        val state = _uiState.value
+        val profile = state.profiles.firstOrNull { it.id == state.activeProfileId } ?: return
+        val entry = profile.currentEntry ?: return
+        if (entry.reasoningEffort == null) return
+        val updated = profile.copy(
+            models = profile.models.map { item ->
+                if (item.id == entry.id) item.copy(reasoningEffort = effort) else item
+            },
+        )
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) { profileStore.upsert(updated) }
+            _uiState.update { current ->
+                current.copy(
+                    profiles = current.profiles.map { p -> if (p.id == updated.id) updated else p },
+                )
+            }
+        }
     }
 
     private fun updateStreamingText(value: String) {

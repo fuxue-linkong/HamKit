@@ -294,11 +294,24 @@ data class AiProbeResult(
     val toolsSupported: Boolean? = null,
 )
 
-/** 一个提供商下的模型条目。 */
+/**
+ * 一个提供商下的模型条目。
+ *
+ * 后四个字段都是可空的「模型级覆盖」：null 表示沿用上层默认（profile / 全局配置），
+ * 这样旧版本数据迁移后行为完全不变。
+ */
 data class AiModelEntry(
     val id: String,
     val modelId: String,
     val displayName: String? = null,
+    /** 上下文窗口（tokens）。仅展示与参考，不参与请求截断。 */
+    val contextWindow: Int? = null,
+    /** 该模型的实际最大输出 tokens；null 用 profile 级。 */
+    val maxOutputTokens: Int? = null,
+    /** 是否支持图片输入；null 时按 [modelVisionSupport] 的启发式判断。 */
+    val vision: Boolean? = null,
+    /** 该模型的推理等级；null 时跟随全局配置。 */
+    val reasoningEffort: AiReasoningEffort? = null,
 ) {
     /** 列表展示名：优先显示名称，否则模型 ID。 */
     val label: String get() = displayName?.takeIf { it.isNotBlank() } ?: modelId
@@ -331,6 +344,8 @@ data class AiModelProfile(
                 it.copy(
                     modelId = it.modelId.trim(),
                     displayName = it.displayName?.trim()?.takeIf { name -> name.isNotEmpty() },
+                    contextWindow = it.contextWindow?.coerceIn(MIN_CONTEXT_WINDOW, MAX_CONTEXT_WINDOW),
+                    maxOutputTokens = it.maxOutputTokens?.coerceIn(64, MAX_OUTPUT_TOKENS),
                 )
             }
             .filter { it.modelId.isNotEmpty() }
@@ -342,25 +357,34 @@ data class AiModelProfile(
             models = cleaned,
             selectedModelId = selected,
             temperature = temperature.coerceIn(0f, 2f),
-            maxOutputTokens = maxOutputTokens.coerceIn(64, 8192),
+            maxOutputTokens = maxOutputTokens.coerceIn(64, MAX_OUTPUT_TOKENS),
         )
     }
 
-    /** 把本 profile 的连接参数覆盖到全局配置上。 */
+    /** 把本 profile 的连接参数覆盖到全局配置上；模型级覆盖优先于 profile / 全局。 */
     fun applyTo(config: AiConfig): AiConfig {
         val value = normalized()
+        val entry = value.currentEntry
         return config.copy(
             preset = value.preset,
             protocol = value.protocol,
             baseUrl = value.baseUrl,
             model = value.currentModelId,
             temperature = value.temperature,
-            maxOutputTokens = value.maxOutputTokens,
+            maxOutputTokens = entry?.maxOutputTokens ?: value.maxOutputTokens,
+            reasoningEffort = entry?.reasoningEffort ?: config.reasoningEffort,
         )
     }
 
     companion object {
         const val DEFAULT_ID = "default"
+
+        /** 上下文窗口的合法区间（防止手填 0 或溢出）。 */
+        const val MIN_CONTEXT_WINDOW = 1024
+        const val MAX_CONTEXT_WINDOW = 10_000_000
+
+        /** 单次输出上限；与 [AiConfig.normalized] 保持一致。 */
+        const val MAX_OUTPUT_TOKENS = 65_536
 
         fun fromConfig(id: String, name: String, config: AiConfig): AiModelProfile = AiModelProfile(
             id = id,

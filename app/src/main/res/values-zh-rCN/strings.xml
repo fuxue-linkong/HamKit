@@ -225,4 +225,19 @@
     <string name="ai_model_none_selected">未选择模型</string>
     <string name="ai_model_saving">保存中…</string>
     <string name="ai_model_empty_hint">还没有模型，点下方「添加模型」。</string>
+    <string name="ai_model_providers_hint">填入各提供商的 API 密钥即可使用其模型。</string>
+    <string name="ai_model_editor_add">添加模型提供商</string>
+    <string name="ai_model_editor_edit">编辑模型提供商</string>
+    <string name="ai_model_editor_create">创建提供商</string>
+    <string name="ai_model_context_window">上下文窗口</string>
+    <string name="ai_model_max_output">最大输出 token 数</string>
+    <string name="ai_model_input_types">输入类型</string>
+    <string name="ai_model_text">文本</string>
+    <string name="ai_model_image">图片</string>
+    <string name="ai_model_reasoning">推理等级</string>
+    <string name="ai_model_reasoning_default">跟随默认</string>
+    <string name="ai_model_key_saved">已保存：%1$s</string>
+    <string name="ai_model_custom_tag">自定义</string>
+    <string name="ai_model_current_model">当前模型</string>
+    <string name="ai_model_provider_key">API 密钥</string>
 </resources>
