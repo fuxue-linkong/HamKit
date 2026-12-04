@@ -25,10 +25,10 @@ class AiModelEntryOverridesTest {
     @Test
     fun `entry max output overrides profile`() {
         val profile = profileWith(
-            AiModelEntry(id = "m1", modelId = "deepseek-chat", maxOutputTokens = 128_000),
+            AiModelEntry(id = "m1", modelId = "deepseek-chat", maxOutputTokens = 60_000),
         )
         val config = profile.applyTo(AiConfig())
-        assertEquals(128_000, config.maxOutputTokens)
+        assertEquals(60_000, config.maxOutputTokens)
         assertEquals("deepseek-chat", config.model)
     }
 

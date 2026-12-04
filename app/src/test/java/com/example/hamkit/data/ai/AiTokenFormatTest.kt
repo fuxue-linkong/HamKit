@@ -10,8 +10,9 @@ class AiTokenFormatTest {
     fun `format human readable`() {
         assertEquals("1M", AiTokenFormat.format(1_000_000))
         assertEquals("128K", AiTokenFormat.format(128_000))
-        assertEquals("8K", AiTokenFormat.format(8_192))
-        assertEquals("8192", AiTokenFormat.format(8_192 + 1))
+        assertEquals("8K", AiTokenFormat.format(8_000))
+        assertEquals("8192", AiTokenFormat.format(8_192))
+        assertEquals("8193", AiTokenFormat.format(8_193))
         assertEquals("", AiTokenFormat.format(null))
         assertEquals("", AiTokenFormat.format(0))
     }
