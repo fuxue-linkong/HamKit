@@ -34,6 +34,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
@@ -310,7 +311,7 @@ private fun StatusCardMaterial(
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(10.dp))
             TextButton(onClick = onTestConnection, enabled = !state.testing) {
                 Text(
                     if (state.testing) {
@@ -447,7 +448,7 @@ private fun ModelProvidersCardMaterial(
                         }
                     }
                 }
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(10.dp))
             }
 
             Box(
@@ -503,10 +504,11 @@ private fun ProviderEditorDialogMaterial(
                 .background(MaterialTheme.colorScheme.surface)
                 .windowInsetsPadding(WindowInsets.safeDrawing),
         ) {
+            // 顶栏
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                    .padding(start = 20.dp, end = 8.dp, top = 6.dp, bottom = 2.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
@@ -514,9 +516,7 @@ private fun ProviderEditorDialogMaterial(
                         if (draft.isNew) R.string.ai_model_editor_add else R.string.ai_model_editor_edit,
                     ),
                     style = MaterialTheme.typography.titleMedium,
-                    modifier = Modifier
-                        .weight(1f)
-                        .padding(start = 8.dp),
+                    modifier = Modifier.weight(1f),
                 )
                 IconButton(onClick = onDismiss) {
                     Icon(
@@ -526,7 +526,24 @@ private fun ProviderEditorDialogMaterial(
                     )
                 }
             }
-            DividerMaterial()
+
+            // 页签
+            Row(
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                listOf(
+                    ProviderEditorTab.PRESET to stringResource(R.string.ai_model_preset_tab),
+                    ProviderEditorTab.CUSTOM to stringResource(R.string.ai_model_custom_tab),
+                ).forEach { (tab, label) ->
+                    FilterChip(
+                        selected = draft.tab == tab,
+                        onClick = { onTab(tab) },
+                        label = { Text(label) },
+                    )
+                }
+            }
+            SectionRuleMaterial()
 
             Column(
                 modifier = Modifier
@@ -534,33 +551,21 @@ private fun ProviderEditorDialogMaterial(
                     .verticalScroll(rememberScrollState())
                     .padding(horizontal = 16.dp),
             ) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf(
-                        ProviderEditorTab.PRESET to stringResource(R.string.ai_model_preset_tab),
-                        ProviderEditorTab.CUSTOM to stringResource(R.string.ai_model_custom_tab),
-                    ).forEach { (tab, label) ->
-                        FilterChip(
-                            selected = draft.tab == tab,
-                            onClick = { onTab(tab) },
-                            label = { Text(label) },
-                        )
-                    }
-                }
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(16.dp))
+                Text(
+                    if (draft.tab == ProviderEditorTab.PRESET) {
+                        "从内置目录中选择 OpenAI、Anthropic、Kimi 等提供商，填入其 API 密钥即可使用。"
+                    } else {
+                        "连接中转站、自部署服务或其他兼容 OpenAI / Anthropic / Gemini 协议的接口，需填写 API 地址、协议和模型。"
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(18.dp))
 
                 if (draft.tab == ProviderEditorTab.PRESET) {
-                    Text(
-                        "从内置目录中选择 OpenAI、Anthropic、Kimi 等提供商，填入其 API 密钥即可使用。",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Spacer(Modifier.height(10.dp))
-                    Text(
-                        "提供商",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Spacer(Modifier.height(6.dp))
+                    EditorLabelMaterial("提供商")
+                    Spacer(Modifier.height(8.dp))
                     Row(
                         modifier = Modifier.horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -573,44 +578,23 @@ private fun ProviderEditorDialogMaterial(
                             )
                         }
                     }
+                    Spacer(Modifier.height(6.dp))
                     TextButton(onClick = { advanced = !advanced }) {
                         Text(if (advanced) "▾ 自定义设置" else "▸ 自定义设置")
                     }
                     if (advanced) {
-                        EditorFieldMaterial(
-                            label = stringResource(R.string.ai_model_name),
-                            value = draft.name,
-                            onValueChange = onName,
-                        )
-                        EditorFieldMaterial(
-                            label = "API 地址",
-                            value = draft.baseUrl,
-                            onValueChange = onBaseUrl,
-                        )
+                        Spacer(Modifier.height(2.dp))
+                        EditorFieldMaterial(stringResource(R.string.ai_model_name), draft.name, onName)
+                        Spacer(Modifier.height(14.dp))
+                        EditorFieldMaterial("API 地址", draft.baseUrl, onBaseUrl)
                     }
                 } else {
-                    Text(
-                        "连接中转站、自部署服务或其他兼容 OpenAI / Anthropic / Gemini 协议的接口，需填写 API 地址、协议和模型。",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Spacer(Modifier.height(10.dp))
-                    EditorFieldMaterial(
-                        label = stringResource(R.string.ai_model_name),
-                        value = draft.name,
-                        onValueChange = onName,
-                    )
-                    EditorFieldMaterial(
-                        label = "API 地址",
-                        value = draft.baseUrl,
-                        onValueChange = onBaseUrl,
-                    )
-                    Text(
-                        "API 协议",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Spacer(Modifier.height(6.dp))
+                    EditorFieldMaterial(stringResource(R.string.ai_model_name), draft.name, onName)
+                    Spacer(Modifier.height(14.dp))
+                    EditorFieldMaterial("API 地址", draft.baseUrl, onBaseUrl)
+                    Spacer(Modifier.height(14.dp))
+                    EditorLabelMaterial("API 协议")
+                    Spacer(Modifier.height(8.dp))
                     Row(
                         modifier = Modifier.horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -625,13 +609,12 @@ private fun ProviderEditorDialogMaterial(
                     }
                 }
 
-                Spacer(Modifier.height(14.dp))
-                Text(
-                    stringResource(R.string.ai_model_provider_key),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Spacer(Modifier.height(6.dp))
+                // ── API 密钥 ──────────────────────────────────────────────
+                Spacer(Modifier.height(28.dp))
+                SectionRuleMaterial()
+                Spacer(Modifier.height(20.dp))
+                EditorLabelMaterial(stringResource(R.string.ai_model_provider_key))
+                Spacer(Modifier.height(8.dp))
                 OutlinedTextField(
                     value = draft.keyInput,
                     onValueChange = onKey,
@@ -651,6 +634,7 @@ private fun ProviderEditorDialogMaterial(
                         }
                     },
                 )
+                Spacer(Modifier.height(6.dp))
                 Text(
                     draft.keyMasked?.let { stringResource(R.string.ai_model_key_saved, it) }
                         ?: stringResource(R.string.ai_settings_not_saved),
@@ -662,7 +646,8 @@ private fun ProviderEditorDialogMaterial(
                     },
                 )
 
-                Spacer(Modifier.height(14.dp))
+                // ── 模型目录 ──────────────────────────────────────────────
+                Spacer(Modifier.height(28.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         stringResource(R.string.ai_model_catalog),
@@ -689,13 +674,14 @@ private fun ProviderEditorDialogMaterial(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 state.modelsError?.let {
+                    Spacer(Modifier.height(4.dp))
                     Text(
                         it,
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.error,
                     )
                 }
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(12.dp))
 
                 if (draft.models.isEmpty()) {
                     Box(
@@ -703,7 +689,7 @@ private fun ProviderEditorDialogMaterial(
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(Radii.Control))
                             .dashedBorderMaterial(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.18f))
-                            .padding(vertical = 14.dp),
+                            .padding(vertical = 18.dp),
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
@@ -712,19 +698,24 @@ private fun ProviderEditorDialogMaterial(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
+                    Spacer(Modifier.height(12.dp))
+                } else {
+                    draft.models.forEach { entry ->
+                        ModelRowEditorMaterial(
+                            entry = entry,
+                            onUpdate = onUpdateModel,
+                            onDelete = { onDeleteModel(entry.id) },
+                        )
+                        Spacer(Modifier.height(12.dp))
+                    }
                 }
-                draft.models.forEach { entry ->
-                    ModelRowEditorMaterial(
-                        entry = entry,
-                        onUpdate = onUpdateModel,
-                        onDelete = { onDeleteModel(entry.id) },
-                    )
-                    Spacer(Modifier.height(8.dp))
-                }
-                TextButton(onClick = onAddModel) {
-                    Text(stringResource(R.string.ai_model_new))
-                }
+                DashedAddButtonMaterial(stringResource(R.string.ai_model_new), onAddModel)
 
+                // ── 连接测试 ──────────────────────────────────────────────
+                Spacer(Modifier.height(28.dp))
+                SectionRuleMaterial()
+                Spacer(Modifier.height(20.dp))
+                Text("连接测试", style = MaterialTheme.typography.titleSmall)
                 Spacer(Modifier.height(4.dp))
                 TextButton(onClick = onTestConnection, enabled = !state.testing) {
                     Text(
@@ -752,21 +743,21 @@ private fun ProviderEditorDialogMaterial(
                         },
                     )
                 }
-                Spacer(Modifier.height(16.dp))
+                Spacer(Modifier.height(32.dp))
             }
 
-            DividerMaterial()
+            SectionRuleMaterial()
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                TextButton(
+                OutlinedButton(
                     onClick = onDismiss,
                     modifier = Modifier
                         .weight(1f)
-                        .height(44.dp),
+                        .height(48.dp),
                 ) {
                     Text(stringResource(R.string.ai_model_cancel))
                 }
@@ -774,7 +765,7 @@ private fun ProviderEditorDialogMaterial(
                     onClick = onSave,
                     modifier = Modifier
                         .weight(1f)
-                        .height(44.dp),
+                        .height(48.dp),
                     enabled = !state.saving,
                 ) {
                     Text(
@@ -811,55 +802,58 @@ private fun ModelRowEditorMaterial(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(Radii.Control))
-            .background(MaterialTheme.colorScheme.surfaceContainerLow)
+            .clip(RoundedCornerShape(12.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
             .border(
                 1.dp,
-                MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f),
-                RoundedCornerShape(Radii.Control),
+                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
+                RoundedCornerShape(12.dp),
             )
-            .padding(10.dp),
+            .padding(12.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("≡", style = MaterialTheme.typography.labelSmall)
-            Spacer(Modifier.width(6.dp))
-            OutlinedTextField(
-                value = entry.modelId,
-                onValueChange = { onUpdate(entry.copy(modelId = it)) },
-                modifier = Modifier.weight(1f),
-                singleLine = true,
+            Text(
+                "≡",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            Spacer(Modifier.width(6.dp))
+            Spacer(Modifier.width(8.dp))
+            Column(Modifier.weight(1f)) {
+                EditorLabelMaterial(stringResource(R.string.ai_model_id))
+                Spacer(Modifier.height(6.dp))
+                OutlinedTextField(
+                    value = entry.modelId,
+                    onValueChange = { onUpdate(entry.copy(modelId = it)) },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                )
+            }
+            Spacer(Modifier.width(4.dp))
             IconButton(onClick = onDelete) {
                 Icon(
                     Icons.Rounded.Delete,
                     contentDescription = stringResource(R.string.ai_model_delete),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(16.dp),
+                    modifier = Modifier.size(18.dp),
                 )
             }
         }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                stringResource(R.string.ai_model_name),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.width(56.dp),
-            )
-            OutlinedTextField(
-                value = entry.displayName.orEmpty(),
-                onValueChange = { onUpdate(entry.copy(displayName = it.ifBlank { null })) },
-                modifier = Modifier.weight(1f),
-                singleLine = true,
-            )
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+
+        Spacer(Modifier.height(10.dp))
+        EditorLabelMaterial(stringResource(R.string.ai_model_name))
+        Spacer(Modifier.height(6.dp))
+        OutlinedTextField(
+            value = entry.displayName.orEmpty(),
+            onValueChange = { onUpdate(entry.copy(displayName = it.ifBlank { null })) },
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true,
+        )
+
+        Spacer(Modifier.height(10.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Column(Modifier.weight(1f)) {
-                Text(
-                    stringResource(R.string.ai_model_context_window),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                EditorLabelMaterial(stringResource(R.string.ai_model_context_window))
+                Spacer(Modifier.height(6.dp))
                 OutlinedTextField(
                     value = contextText,
                     onValueChange = { value ->
@@ -874,11 +868,8 @@ private fun ModelRowEditorMaterial(
                 )
             }
             Column(Modifier.weight(1f)) {
-                Text(
-                    stringResource(R.string.ai_model_max_output),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                EditorLabelMaterial(stringResource(R.string.ai_model_max_output))
+                Spacer(Modifier.height(6.dp))
                 OutlinedTextField(
                     value = outputText,
                     onValueChange = { value ->
@@ -893,31 +884,32 @@ private fun ModelRowEditorMaterial(
                 )
             }
         }
+
+        Spacer(Modifier.height(12.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                stringResource(R.string.ai_model_input_types),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            Column(Modifier.weight(1f)) {
+                EditorLabelMaterial(stringResource(R.string.ai_model_input_types))
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    stringResource(R.string.ai_model_text),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Text(stringResource(R.string.ai_model_image), style = MaterialTheme.typography.bodySmall)
             Spacer(Modifier.width(8.dp))
-            Text(stringResource(R.string.ai_model_text), style = MaterialTheme.typography.labelSmall)
-            Spacer(Modifier.width(12.dp))
-            Text(stringResource(R.string.ai_model_image), style = MaterialTheme.typography.labelSmall)
-            Spacer(Modifier.width(4.dp))
             Switch(
                 checked = visionEffective,
                 onCheckedChange = { onUpdate(entry.copy(vision = it)) },
             )
         }
-        Spacer(Modifier.height(4.dp))
-        Text(
-            stringResource(R.string.ai_model_reasoning),
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+
+        Spacer(Modifier.height(12.dp))
+        EditorLabelMaterial(stringResource(R.string.ai_model_reasoning))
+        Spacer(Modifier.height(8.dp))
         Row(
             modifier = Modifier.horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             // null = 跟随助手页的全局选择
             (listOf<AiReasoningEffort?>(null) + AiReasoningEffort.entries).forEach { effort ->
@@ -940,19 +932,55 @@ private fun EditorFieldMaterial(
     onValueChange: (String) -> Unit,
 ) {
     Column(Modifier.fillMaxWidth()) {
-        Text(
-            label,
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Spacer(Modifier.height(4.dp))
+        EditorLabelMaterial(label)
+        Spacer(Modifier.height(6.dp))
         OutlinedTextField(
             value = value,
             onValueChange = onValueChange,
             modifier = Modifier.fillMaxWidth(),
             singleLine = true,
         )
-        Spacer(Modifier.height(8.dp))
+    }
+}
+
+/** 字段/区块小标题。 */
+@Composable
+private fun EditorLabelMaterial(text: String) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.labelMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+}
+
+/** 区块之间的细分隔线。 */
+@Composable
+private fun SectionRuleMaterial() {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(1.dp)
+            .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
+    )
+}
+
+/** 虚线「添加模型」按钮。 */
+@Composable
+private fun DashedAddButtonMaterial(text: String, onClick: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(Radii.Control))
+            .dashedBorderMaterial(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.24f))
+            .clickable(onClick = onClick)
+            .padding(vertical = 14.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text,
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.primary,
+        )
     }
 }
 

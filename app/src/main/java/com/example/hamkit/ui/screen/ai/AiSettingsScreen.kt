@@ -345,7 +345,7 @@ private fun StatusCardMiuix(
             }
             Text(meta, fontSize = 11.sp, color = colorScheme.onSurfaceVariantSummary)
 
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(10.dp))
             InlineTextButton(
                 text = if (state.testing) {
                     stringResource(R.string.ai_settings_testing)
@@ -475,7 +475,7 @@ private fun ModelProvidersCardMiuix(
                         }
                     }
                 }
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(10.dp))
             }
 
             Box(
@@ -534,21 +534,20 @@ private fun ProviderEditorDialogMiuix(
                 .background(colorScheme.surface)
                 .windowInsetsPadding(WindowInsets.safeDrawing),
         ) {
+            // 顶栏
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                    .padding(start = 20.dp, end = 8.dp, top = 6.dp, bottom = 2.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
                     stringResource(
                         if (draft.isNew) R.string.ai_model_editor_add else R.string.ai_model_editor_edit,
                     ),
-                    fontSize = 16.sp,
+                    fontSize = 17.sp,
                     fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier
-                        .weight(1f)
-                        .padding(start = 8.dp),
+                    modifier = Modifier.weight(1f),
                 )
                 IconButton(onClick = onDismiss) {
                     Icon(
@@ -559,7 +558,24 @@ private fun ProviderEditorDialogMiuix(
                     )
                 }
             }
-            DividerMiuix()
+
+            // 页签
+            Row(
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                listOf(
+                    ProviderEditorTab.PRESET to stringResource(R.string.ai_model_preset_tab),
+                    ProviderEditorTab.CUSTOM to stringResource(R.string.ai_model_custom_tab),
+                ).forEach { (tab, label) ->
+                    TabPillMiuix(
+                        text = label,
+                        selected = draft.tab == tab,
+                        onClick = { onTab(tab) },
+                    )
+                }
+            }
+            SectionRuleMiuix()
 
             Column(
                 modifier = Modifier
@@ -567,30 +583,22 @@ private fun ProviderEditorDialogMiuix(
                     .verticalScroll(rememberScrollState())
                     .padding(horizontal = 16.dp),
             ) {
-                // 两个 tab：预设 / 自定义 API
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf(
-                        ProviderEditorTab.PRESET to stringResource(R.string.ai_model_preset_tab),
-                        ProviderEditorTab.CUSTOM to stringResource(R.string.ai_model_custom_tab),
-                    ).forEach { (tab, label) ->
-                        TabPillMiuix(
-                            text = label,
-                            selected = draft.tab == tab,
-                            onClick = { onTab(tab) },
-                        )
-                    }
-                }
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(16.dp))
+                Text(
+                    if (draft.tab == ProviderEditorTab.PRESET) {
+                        "从内置目录中选择 OpenAI、Anthropic、Kimi 等提供商，填入其 API 密钥即可使用。"
+                    } else {
+                        "连接中转站、自部署服务或其他兼容 OpenAI / Anthropic / Gemini 协议的接口，需填写 API 地址、协议和模型。"
+                    },
+                    fontSize = 11.sp,
+                    lineHeight = 16.sp,
+                    color = colorScheme.onSurfaceVariantSummary,
+                )
+                Spacer(Modifier.height(18.dp))
 
                 if (draft.tab == ProviderEditorTab.PRESET) {
-                    Text(
-                        "从内置目录中选择 OpenAI、Anthropic、Kimi 等提供商，填入其 API 密钥即可使用。",
-                        fontSize = 11.sp,
-                        color = colorScheme.onSurfaceVariantSummary,
-                    )
-                    Spacer(Modifier.height(10.dp))
-                    Text("提供商", fontSize = 11.sp, color = colorScheme.onSurfaceVariantSummary)
-                    Spacer(Modifier.height(6.dp))
+                    EditorLabelMiuix("提供商")
+                    Spacer(Modifier.height(8.dp))
                     Row(
                         modifier = Modifier.horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -603,7 +611,7 @@ private fun ProviderEditorDialogMiuix(
                             )
                         }
                     }
-                    Spacer(Modifier.height(4.dp))
+                    Spacer(Modifier.height(6.dp))
                     TextButton(
                         text = if (advanced) "▾ 自定义设置" else "▸ 自定义设置",
                         onClick = { advanced = !advanced },
@@ -613,36 +621,29 @@ private fun ProviderEditorDialogMiuix(
                             label = stringResource(R.string.ai_model_name),
                             value = draft.name,
                             onValueChange = onName,
-                            placeholder = null,
                         )
+                        Spacer(Modifier.height(14.dp))
                         EditorFieldMiuix(
                             label = "API 地址",
                             value = draft.baseUrl,
                             onValueChange = onBaseUrl,
-                            placeholder = "https://gateway.example/v1",
                         )
                     }
                 } else {
-                    Text(
-                        "连接中转站、自部署服务或其他兼容 OpenAI / Anthropic / Gemini 协议的接口，需填写 API 地址、协议和模型。",
-                        fontSize = 11.sp,
-                        color = colorScheme.onSurfaceVariantSummary,
-                    )
-                    Spacer(Modifier.height(10.dp))
                     EditorFieldMiuix(
                         label = stringResource(R.string.ai_model_name),
                         value = draft.name,
                         onValueChange = onName,
-                        placeholder = null,
                     )
+                    Spacer(Modifier.height(14.dp))
                     EditorFieldMiuix(
                         label = "API 地址",
                         value = draft.baseUrl,
                         onValueChange = onBaseUrl,
-                        placeholder = "https://gateway.example/v1",
                     )
-                    Text("API 协议", fontSize = 11.sp, color = colorScheme.onSurfaceVariantSummary)
-                    Spacer(Modifier.height(6.dp))
+                    Spacer(Modifier.height(14.dp))
+                    EditorLabelMiuix("API 协议")
+                    Spacer(Modifier.height(8.dp))
                     Row(
                         modifier = Modifier.horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -657,13 +658,12 @@ private fun ProviderEditorDialogMiuix(
                     }
                 }
 
-                Spacer(Modifier.height(14.dp))
-                Text(
-                    stringResource(R.string.ai_model_provider_key),
-                    fontSize = 11.sp,
-                    color = colorScheme.onSurfaceVariantSummary,
-                )
-                Spacer(Modifier.height(6.dp))
+                // ── API 密钥 ──────────────────────────────────────────────
+                Spacer(Modifier.height(28.dp))
+                SectionRuleMiuix()
+                Spacer(Modifier.height(20.dp))
+                EditorLabelMiuix(stringResource(R.string.ai_model_provider_key))
+                Spacer(Modifier.height(8.dp))
                 TextField(
                     value = draft.keyInput,
                     onValueChange = onKey,
@@ -685,6 +685,7 @@ private fun ProviderEditorDialogMiuix(
                         }
                     },
                 )
+                Spacer(Modifier.height(6.dp))
                 Text(
                     draft.keyMasked?.let { stringResource(R.string.ai_model_key_saved, it) }
                         ?: stringResource(R.string.ai_settings_not_saved),
@@ -692,12 +693,12 @@ private fun ProviderEditorDialogMiuix(
                     color = if (draft.keyMasked != null) colorScheme.onSurfaceVariantSummary else colorScheme.error,
                 )
 
-                // 模型目录：获取列表 + 逐条编辑
-                Spacer(Modifier.height(14.dp))
+                // ── 模型目录 ──────────────────────────────────────────────
+                Spacer(Modifier.height(28.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         stringResource(R.string.ai_model_catalog),
-                        fontSize = 13.sp,
+                        fontSize = 14.sp,
                         fontWeight = FontWeight.SemiBold,
                         modifier = Modifier.weight(1f),
                     )
@@ -721,9 +722,10 @@ private fun ProviderEditorDialogMiuix(
                     color = colorScheme.onSurfaceVariantSummary,
                 )
                 state.modelsError?.let {
+                    Spacer(Modifier.height(4.dp))
                     Text(it, fontSize = 10.sp, color = colorScheme.error)
                 }
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(12.dp))
 
                 if (draft.models.isEmpty()) {
                     Box(
@@ -731,7 +733,7 @@ private fun ProviderEditorDialogMiuix(
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(Radii.Control))
                             .dashedBorder(colorScheme.onSurface.copy(alpha = 0.18f))
-                            .padding(vertical = 14.dp),
+                            .padding(vertical = 18.dp),
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
@@ -740,21 +742,24 @@ private fun ProviderEditorDialogMiuix(
                             color = colorScheme.onSurfaceVariantSummary,
                         )
                     }
+                    Spacer(Modifier.height(12.dp))
+                } else {
+                    draft.models.forEach { entry ->
+                        ModelRowEditorMiuix(
+                            entry = entry,
+                            onUpdate = onUpdateModel,
+                            onDelete = { onDeleteModel(entry.id) },
+                        )
+                        Spacer(Modifier.height(12.dp))
+                    }
                 }
-                draft.models.forEach { entry ->
-                    ModelRowEditorMiuix(
-                        entry = entry,
-                        onUpdate = onUpdateModel,
-                        onDelete = { onDeleteModel(entry.id) },
-                    )
-                    Spacer(Modifier.height(8.dp))
-                }
-                TextButton(
-                    text = stringResource(R.string.ai_model_new),
-                    onClick = onAddModel,
-                )
+                DashedAddButtonMiuix(stringResource(R.string.ai_model_new), onAddModel)
 
-                // 连接测试 + 就近反馈
+                // ── 连接测试 ──────────────────────────────────────────────
+                Spacer(Modifier.height(28.dp))
+                SectionRuleMiuix()
+                Spacer(Modifier.height(20.dp))
+                Text("连接测试", fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                 Spacer(Modifier.height(4.dp))
                 InlineTextButton(
                     text = if (state.testing) {
@@ -781,28 +786,33 @@ private fun ProviderEditorDialogMiuix(
                         },
                     )
                 }
-                Spacer(Modifier.height(16.dp))
+                Spacer(Modifier.height(32.dp))
             }
 
-            DividerMiuix()
+            SectionRuleMiuix()
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 TextButton(
                     text = stringResource(R.string.ai_model_cancel),
                     onClick = onDismiss,
                     modifier = Modifier
                         .weight(1f)
-                        .height(44.dp),
+                        .height(48.dp)
+                        .border(
+                            1.dp,
+                            colorScheme.onSurface.copy(alpha = 0.16f),
+                            RoundedCornerShape(12.dp),
+                        ),
                 )
                 Button(
                     onClick = onSave,
                     modifier = Modifier
                         .weight(1f)
-                        .height(44.dp),
+                        .height(48.dp),
                     enabled = !state.saving,
                     colors = ButtonDefaults.buttonColorsPrimary(),
                 ) {
@@ -828,8 +838,7 @@ private fun ModelRowEditorMiuix(
     onUpdate: (AiModelEntry) -> Unit,
     onDelete: () -> Unit,
 ) {
-    // 输入过程中保留原始文本（1M / 128K），解析失败时只更新文本不回写数据。
-    // 只以条目 id 作为 key：业务值变化不重置输入框，避免输入 "1.5M" 被打断。
+    // 输入过程中保留原始文本（1M / 128K），只以条目 id 作为 remember key
     var contextText by remember(entry.id) {
         mutableStateOf(AiTokenFormat.format(entry.contextWindow))
     }
@@ -841,57 +850,54 @@ private fun ModelRowEditorMiuix(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(Radii.Control))
-            .background(colorScheme.surfaceVariant.copy(alpha = 0.4f))
-            .border(1.dp, colorScheme.onSurface.copy(alpha = 0.06f), RoundedCornerShape(Radii.Control))
-            .padding(10.dp),
+            .clip(RoundedCornerShape(12.dp))
+            .background(colorScheme.surfaceVariant.copy(alpha = 0.35f))
+            .border(
+                1.dp,
+                colorScheme.onSurface.copy(alpha = 0.08f),
+                RoundedCornerShape(12.dp),
+            )
+            .padding(12.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("≡", fontSize = 12.sp, color = colorScheme.onSurfaceVariantSummary)
-            Spacer(Modifier.width(6.dp))
-            TextField(
-                value = entry.modelId,
-                onValueChange = { onUpdate(entry.copy(modelId = it)) },
-                modifier = Modifier.weight(1f),
-                maxLines = 1,
-            )
-            Spacer(Modifier.width(6.dp))
-            Box(
-                modifier = Modifier
-                    .size(30.dp)
-                    .clip(RoundedCornerShape(8.dp))
-                    .clickable(onClick = onDelete),
-                contentAlignment = Alignment.Center,
-            ) {
+            Text("≡", fontSize = 13.sp, color = colorScheme.onSurfaceVariantSummary)
+            Spacer(Modifier.width(8.dp))
+            Column(Modifier.weight(1f)) {
+                EditorLabelMiuix(stringResource(R.string.ai_model_id))
+                Spacer(Modifier.height(6.dp))
+                TextField(
+                    value = entry.modelId,
+                    onValueChange = { onUpdate(entry.copy(modelId = it)) },
+                    modifier = Modifier.fillMaxWidth(),
+                    maxLines = 1,
+                )
+            }
+            Spacer(Modifier.width(4.dp))
+            IconButton(onClick = onDelete) {
                 Icon(
                     Icons.Rounded.Delete,
                     contentDescription = stringResource(R.string.ai_model_delete),
                     tint = colorScheme.onSurfaceVariantSummary,
-                    modifier = Modifier.size(15.dp),
+                    modifier = Modifier.size(17.dp),
                 )
             }
         }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                stringResource(R.string.ai_model_name),
-                fontSize = 10.sp,
-                color = colorScheme.onSurfaceVariantSummary,
-                modifier = Modifier.width(52.dp),
-            )
-            TextField(
-                value = entry.displayName.orEmpty(),
-                onValueChange = { onUpdate(entry.copy(displayName = it.ifBlank { null })) },
-                modifier = Modifier.weight(1f),
-                maxLines = 1,
-            )
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+
+        Spacer(Modifier.height(10.dp))
+        EditorLabelMiuix(stringResource(R.string.ai_model_name))
+        Spacer(Modifier.height(6.dp))
+        TextField(
+            value = entry.displayName.orEmpty(),
+            onValueChange = { onUpdate(entry.copy(displayName = it.ifBlank { null })) },
+            modifier = Modifier.fillMaxWidth(),
+            maxLines = 1,
+        )
+
+        Spacer(Modifier.height(10.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Column(Modifier.weight(1f)) {
-                Text(
-                    stringResource(R.string.ai_model_context_window),
-                    fontSize = 10.sp,
-                    color = colorScheme.onSurfaceVariantSummary,
-                )
+                EditorLabelMiuix(stringResource(R.string.ai_model_context_window))
+                Spacer(Modifier.height(6.dp))
                 TextField(
                     value = contextText,
                     onValueChange = { value ->
@@ -906,11 +912,8 @@ private fun ModelRowEditorMiuix(
                 )
             }
             Column(Modifier.weight(1f)) {
-                Text(
-                    stringResource(R.string.ai_model_max_output),
-                    fontSize = 10.sp,
-                    color = colorScheme.onSurfaceVariantSummary,
-                )
+                EditorLabelMiuix(stringResource(R.string.ai_model_max_output))
+                Spacer(Modifier.height(6.dp))
                 TextField(
                     value = outputText,
                     onValueChange = { value ->
@@ -925,31 +928,32 @@ private fun ModelRowEditorMiuix(
                 )
             }
         }
+
+        Spacer(Modifier.height(12.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                stringResource(R.string.ai_model_input_types),
-                fontSize = 10.sp,
-                color = colorScheme.onSurfaceVariantSummary,
-            )
-            Spacer(Modifier.width(8.dp))
-            Text(stringResource(R.string.ai_model_text), fontSize = 11.sp)
-            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                EditorLabelMiuix(stringResource(R.string.ai_model_input_types))
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    stringResource(R.string.ai_model_text),
+                    fontSize = 11.sp,
+                    color = colorScheme.onSurfaceVariantSummary,
+                )
+            }
             Text(stringResource(R.string.ai_model_image), fontSize = 11.sp)
-            Spacer(Modifier.width(4.dp))
+            Spacer(Modifier.width(8.dp))
             Switch(
                 checked = visionEffective,
                 onCheckedChange = { onUpdate(entry.copy(vision = it)) },
             )
         }
-        Spacer(Modifier.height(4.dp))
-        Text(
-            stringResource(R.string.ai_model_reasoning),
-            fontSize = 10.sp,
-            color = colorScheme.onSurfaceVariantSummary,
-        )
+
+        Spacer(Modifier.height(12.dp))
+        EditorLabelMiuix(stringResource(R.string.ai_model_reasoning))
+        Spacer(Modifier.height(8.dp))
         Row(
             modifier = Modifier.horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             // null = 跟随助手页的全局选择
             (listOf<AiReasoningEffort?>(null) + AiReasoningEffort.entries).forEach { effort ->
@@ -968,21 +972,49 @@ private fun EditorFieldMiuix(
     label: String,
     value: String,
     onValueChange: (String) -> Unit,
-    placeholder: String?,
 ) {
     Column(Modifier.fillMaxWidth()) {
-        Text(label, fontSize = 11.sp, color = colorScheme.onSurfaceVariantSummary)
-        Spacer(Modifier.height(4.dp))
+        EditorLabelMiuix(label)
+        Spacer(Modifier.height(6.dp))
         TextField(
             value = value,
             onValueChange = onValueChange,
             modifier = Modifier.fillMaxWidth(),
             maxLines = 1,
         )
-        if (placeholder != null && value.isBlank()) {
-            Text(placeholder, fontSize = 9.sp, color = colorScheme.onSurfaceVariantSummary)
-        }
-        Spacer(Modifier.height(8.dp))
+    }
+}
+
+/** 字段/区块小标题。 */
+@Composable
+private fun EditorLabelMiuix(text: String) {
+    Text(text, fontSize = 11.sp, color = colorScheme.onSurfaceVariantSummary)
+}
+
+/** 区块之间的细分隔线。 */
+@Composable
+private fun SectionRuleMiuix() {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(1.dp)
+            .background(colorScheme.onSurface.copy(alpha = 0.08f)),
+    )
+}
+
+/** 虚线「添加模型」按钮。 */
+@Composable
+private fun DashedAddButtonMiuix(text: String, onClick: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(Radii.Control))
+            .dashedBorder(colorScheme.onSurface.copy(alpha = 0.24f))
+            .clickable(onClick = onClick)
+            .padding(vertical = 14.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(text, fontSize = 12.sp, color = colorScheme.primary)
     }
 }
 
