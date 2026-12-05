@@ -93,7 +93,6 @@ fun HomePagerMaterial(
                     // 时间排布：时间卡（含每日言滚动）+ 紧贴的天气卡
                     HomeHeaderMaterial(businessState, actions.onRefreshWeather)
                     // 卫星列表卡：附近过境卫星
-                    SatelliteListCard(businessState, actions)
                     // 定位详情入口
                     LocationEntryCard(actions.onLocationDetailClick)
                     CwEntryCard(actions.onCWPracticeClick)
@@ -356,88 +355,6 @@ private fun LocationEntryCard(onClick: () -> Unit) {
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-        }
-    }
-}
-
-@Composable
-private fun SatelliteListCard(
-    state: HomeBusinessState,
-    actions: HomeActions,
-) {
-    val sats = state.satellites
-    Card(modifier = Modifier.fillMaxWidth()) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = stringResource(R.string.nearby_satellites),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold
-                )
-                TextButton(onClick = actions.onSatelliteManagementClick) {
-                    Text(stringResource(R.string.satellite_management))
-                }
-            }
-            Spacer(Modifier.height(8.dp))
-            when {
-                sats.isSatelliteLoading && sats.satellites.isEmpty() -> Text(
-                    text = stringResource(R.string.processing),
-                    style = MaterialTheme.typography.bodyMedium
-                )
-                sats.satelliteError != null && sats.satellites.isEmpty() -> Text(
-                    text = stringResource(R.string.satellite_load_failed, sats.satelliteError),
-                    color = MaterialTheme.colorScheme.error
-                )
-                sats.satellites.isEmpty() -> Text(
-                    text = stringResource(R.string.no_satellites),
-                    style = MaterialTheme.typography.bodyMedium
-                )
-                else -> {
-                    val timeFormatter = DateTimeFormatter.ofPattern("MM-dd HH:mm")
-                        .withZone(ZoneId.systemDefault())
-                    sats.satellites.take(5).forEach { sat ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 4.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = sat.name,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    fontWeight = FontWeight.Medium
-                                )
-                                Text(
-                                    text = "${sat.modes} · ${if (sat.isCurrentlyVisible) stringResource(R.string.in_pass) else stringResource(R.string.upcoming)}",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                            Column(horizontalAlignment = Alignment.End) {
-                                Text(
-                                    text = stringResource(R.string.aos_time) + ": " + timeFormatter.format(sat.aosTime),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                                Text(
-                                    text = stringResource(R.string.max_elevation) + ": ${sat.maxElevation.toInt()}°",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
-                    }
-                }
-            }
         }
     }
 }

@@ -120,8 +120,6 @@ fun HomePagerMiuix(
                         if (permissionState.requiredGranted) {
                             // 时间排布：时间卡（含每日言滚动）+ 紧贴的天气卡
                             HomeHeaderMiuix(businessState, actions.onRefreshWeather)
-                            // 卫星列表卡：附近过境卫星
-                            SatelliteListCardMiuix(businessState, actions)
                             // 定位详情入口：跳转到定位状态+地图子页面
                             LocationEntryCardMiuix(actions.onLocationDetailClick)
                             // CW 练习入口
@@ -371,91 +369,6 @@ private fun LocationEntryCardMiuix(onClick: () -> Unit) {
             summary = stringResource(R.string.location_detail_desc),
             onClick = onClick
         )
-    }
-}
-
-@Composable
-private fun SatelliteListCardMiuix(
-    state: HomeBusinessState,
-    actions: HomeActions,
-) {
-    val sats = state.satellites
-    Card(modifier = Modifier.fillMaxWidth()) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = stringResource(R.string.nearby_satellites),
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = colorScheme.onSurface
-                )
-                top.yukonga.miuix.kmp.basic.TextButton(
-                    onClick = actions.onSatelliteManagementClick,
-                    text = stringResource(R.string.satellite_management)
-                )
-            }
-            Spacer(Modifier.height(8.dp))
-            when {
-                sats.isSatelliteLoading && sats.satellites.isEmpty() -> Text(
-                    text = stringResource(R.string.processing),
-                    color = colorScheme.onSurfaceVariantSummary
-                )
-                sats.satelliteError != null && sats.satellites.isEmpty() -> Text(
-                    text = stringResource(R.string.satellite_load_failed, sats.satelliteError),
-                    color = colorScheme.onError
-                )
-                sats.satellites.isEmpty() -> Text(
-                    text = stringResource(R.string.no_satellites),
-                    color = colorScheme.onSurfaceVariantSummary
-                )
-                else -> {
-                    val timeFormatter = DateTimeFormatter.ofPattern("MM-dd HH:mm")
-                        .withZone(ZoneId.systemDefault())
-                    sats.satellites.take(5).forEach { sat ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 4.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = sat.name,
-                                    fontSize = 14.sp,
-                                    color = colorScheme.onSurface,
-                                    fontWeight = FontWeight.Medium
-                                )
-                                Text(
-                                    text = "${sat.modes} · ${if (sat.isCurrentlyVisible) stringResource(R.string.in_pass) else stringResource(R.string.upcoming)}",
-                                    fontSize = 12.sp,
-                                    color = colorScheme.onSurfaceVariantSummary
-                                )
-                            }
-                            Column(horizontalAlignment = Alignment.End) {
-                                Text(
-                                    text = stringResource(R.string.aos_time) + ": " + timeFormatter.format(sat.aosTime),
-                                    fontSize = 12.sp,
-                                    color = colorScheme.onSurfaceVariantSummary
-                                )
-                                Text(
-                                    text = stringResource(R.string.max_elevation) + ": ${sat.maxElevation.toInt()}°",
-                                    fontSize = 12.sp,
-                                    color = colorScheme.onSurfaceVariantSummary
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        }
     }
 }
 
