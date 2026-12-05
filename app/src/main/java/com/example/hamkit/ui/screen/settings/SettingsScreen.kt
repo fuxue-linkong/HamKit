@@ -122,6 +122,7 @@ fun SettingPager(
         onOpenAbout = { navigator.push(Route.About) },
         onOpenPrivacy = { navigator.push(Route.PrivacyPolicy) },
         onOpenAiSettings = { navigator.push(Route.AiSettings) },
+        onSetAiAssistantEnabled = settingsViewModel::setAiAssistantEnabled,
         onUpdateReminderSettings = mainViewModel::updateReminderSettings,
         onTestWearableAlert = mainViewModel::sendTestWearableAlert,
         onOpenReminderList = { navigator.push(Route.ReminderList) },

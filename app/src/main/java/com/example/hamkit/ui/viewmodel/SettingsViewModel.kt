@@ -55,6 +55,7 @@ class SettingsViewModel(
             val colorSpec = repo.colorSpec
             val uiMode = repo.uiMode
             val customBackgroundUri = repo.customBackgroundUri
+            val aiAssistantEnabled = repo.aiAssistantEnabled
 
             _uiState.update {
                 it.copy(
@@ -73,9 +74,16 @@ class SettingsViewModel(
                     colorStyle = colorStyle,
                     colorSpec = colorSpec,
                     customBackgroundUri = customBackgroundUri,
+                    aiAssistantEnabled = aiAssistantEnabled,
                 )
             }
         }
+    }
+
+    /** 开关 AI 助手：导航栏页签数量随之变化，由 MainActivity 的 listener 感知。 */
+    fun setAiAssistantEnabled(enabled: Boolean) {
+        repo.aiAssistantEnabled = enabled
+        _uiState.update { it.copy(aiAssistantEnabled = enabled) }
     }
 
     fun setCheckUpdate(enabled: Boolean) {

@@ -28,6 +28,8 @@ data class SettingsUiState(
     /** 动效速度：STANDARD / FAST / OFF。 */
     val motionScale: String = "STANDARD",
     val customBackgroundUri: String = "",
+    /** AI 助手开关：默认关闭，关闭时导航栏不显示 AI 页。 */
+    val aiAssistantEnabled: Boolean = false,
     // ── 更新检查与下载 ──
     val updateChecking: Boolean = false,
     val updateAvailable: Boolean = false,
@@ -59,6 +61,8 @@ data class SettingsScreenActions(
     val onOpenAbout: () -> Unit,
     /** 打开 AI 助手设置（协议 / API Key / 内网 / 隐私）。 */
     val onOpenAiSettings: () -> Unit = {},
+    /** 开关 AI 助手：关闭时导航栏不显示 AI 页。 */
+    val onSetAiAssistantEnabled: (Boolean) -> Unit = {},
     val onOpenPrivacy: () -> Unit = {},
     // 业务相关回调
     val onUpdateReminderSettings: (ReminderSettings) -> Unit = {},

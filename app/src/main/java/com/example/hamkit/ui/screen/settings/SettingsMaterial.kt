@@ -292,10 +292,26 @@ fun SettingPagerMaterial(
                 )
             )
 
+            // AI 助手开关：默认关闭，关闭时导航栏不出现 AI 页
             SegmentedColumn(
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                content = listOf(
-                    {
+                content = buildList {
+                    add {
+                        SegmentedSwitchItem(
+                            icon = Icons.Filled.AutoAwesome,
+                            title = stringResource(id = R.string.settings_ai_assistant),
+                            summary = stringResource(id = R.string.settings_ai_assistant_toggle_summary),
+                            checked = uiState.aiAssistantEnabled,
+                            onCheckedChange = actions.onSetAiAssistantEnabled
+                        )
+                    }
+                }
+            )
+
+            SegmentedColumn(
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                content = buildList {
+                    add {
                         SegmentedListItem(
                             onClick = { showBottomSheet = true },
                             headlineContent = { Text(stringResource(id = R.string.send_log)) },
@@ -306,22 +322,25 @@ fun SettingPagerMaterial(
                                 )
                             },
                         )
-                    },
-                    {
-                        SegmentedListItem(
-                            onClick = actions.onOpenAiSettings,
-                            headlineContent = {
-                                Text(stringResource(id = R.string.settings_ai_assistant))
-                            },
-                            leadingContent = {
-                                Icon(
-                                    Icons.Filled.AutoAwesome,
-                                    stringResource(id = R.string.settings_ai_assistant)
-                                )
-                            },
-                        )
-                    },
-                    {
+                    }
+                    // 关闭 AI 助手时隐藏「AI 助手设置」入口
+                    if (uiState.aiAssistantEnabled) {
+                        add {
+                            SegmentedListItem(
+                                onClick = actions.onOpenAiSettings,
+                                headlineContent = {
+                                    Text(stringResource(id = R.string.settings_ai_assistant_settings))
+                                },
+                                leadingContent = {
+                                    Icon(
+                                        Icons.Filled.AutoAwesome,
+                                        stringResource(id = R.string.settings_ai_assistant)
+                                    )
+                                },
+                            )
+                        }
+                    }
+                    add {
                         SegmentedListItem(
                             onClick = actions.onOpenPrivacy,
                             headlineContent = { Text(stringResource(id = R.string.about_privacy)) },
@@ -332,8 +351,8 @@ fun SettingPagerMaterial(
                                 )
                             },
                         )
-                    },
-                    {
+                    }
+                    add {
                         SegmentedListItem(
                             onClick = actions.onOpenAbout,
                             headlineContent = { Text(stringResource(id = R.string.about)) },
@@ -345,7 +364,7 @@ fun SettingPagerMaterial(
                             },
                         )
                     }
-                )
+                }
             )
             Spacer(modifier = Modifier.height(8.dp))
 

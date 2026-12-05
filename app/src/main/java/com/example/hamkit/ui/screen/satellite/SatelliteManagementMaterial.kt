@@ -105,7 +105,10 @@ import com.example.hamkit.ui.theme.Radii
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SatelliteManagementMaterial() {
+fun SatelliteManagementMaterial(
+    showBackButton: Boolean = true,
+    bottomInnerPadding: androidx.compose.ui.unit.Dp = androidx.compose.ui.unit.Dp(0f),
+) {
     val navigator = LocalNavigator.current
     val mainViewModel = LocalMainViewModel.current
     val locationState by mainViewModel.locationState
@@ -132,13 +135,21 @@ fun SatelliteManagementMaterial() {
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(stringResource(R.string.satellite_management)) },
-                navigationIcon = {
-                    IconButton(onClick = dropUnlessResumed { navigator.pop() }) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = null
+                title = {
+                    Text(
+                        stringResource(
+                            if (showBackButton) R.string.satellite_management else R.string.satellite
                         )
+                    )
+                },
+                navigationIcon = {
+                    if (showBackButton) {
+                        IconButton(onClick = dropUnlessResumed { navigator.pop() }) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                contentDescription = null
+                            )
+                        }
                     }
                 },
                 scrollBehavior = scrollBehavior
@@ -169,7 +180,8 @@ fun SatelliteManagementMaterial() {
             onGetLocation = mainViewModel::refreshLocationOnly,
             onUpdateSource = mainViewModel::refreshSatelliteSourceOnly,
             contentPadding = innerPadding,
-            nestedScrollConnection = scrollBehavior.nestedScrollConnection
+            nestedScrollConnection = scrollBehavior.nestedScrollConnection,
+            bottomInnerPadding = bottomInnerPadding,
         )
 
         if (showFilterDialog) {
@@ -217,7 +229,8 @@ private fun SatelliteManagementContentMaterial(
     onGetLocation: () -> Unit,
     onUpdateSource: () -> Unit,
     contentPadding: PaddingValues,
-    nestedScrollConnection: androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+    nestedScrollConnection: androidx.compose.ui.input.nestedscroll.NestedScrollConnection,
+    bottomInnerPadding: androidx.compose.ui.unit.Dp = androidx.compose.ui.unit.Dp(0f),
 ) {
     @Suppress("UnusedVariable")
     val statusEntries = statusTracker.statusMap.value
@@ -275,7 +288,12 @@ private fun SatelliteManagementContentMaterial(
             .fillMaxSize()
             .nestedScroll(nestedScrollConnection)
             .padding(contentPadding),
-        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
+        contentPadding = PaddingValues(
+            start = 12.dp,
+            top = 12.dp,
+            end = 12.dp,
+            bottom = 12.dp + bottomInnerPadding,
+        ),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         // 数据源刷新 + 统计 + 筛选入口合并为一张卡（减少卡片间距，列表起点上移）

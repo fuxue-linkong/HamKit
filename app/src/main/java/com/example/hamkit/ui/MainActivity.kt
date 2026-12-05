@@ -94,6 +94,7 @@ import com.example.hamkit.ui.screen.reminder.ReminderListRouteScreen
 import com.example.hamkit.ui.screen.lab.LabRouteScreen
 import com.example.hamkit.ui.screen.satellite.SatelliteFilterScreen
 import com.example.hamkit.ui.screen.satellite.SatelliteManagementScreen
+import com.example.hamkit.ui.screen.satellite.SatelliteTabScreen
 import com.example.hamkit.ui.screen.satellite.SatelliteDetailScreen
 import com.example.hamkit.ui.screen.satellite.SatelliteRadarScreen
 import com.example.hamkit.ui.screen.satellite.SatelliteMapScreen
@@ -125,6 +126,7 @@ import com.example.hamkit.ui.theme.LocalEnableFloatingBottomBar
 import com.example.hamkit.ui.theme.LocalEnableFloatingBottomBarBlur
 import com.example.hamkit.ui.util.rememberBlurBackdrop
 import com.example.hamkit.ui.viewmodel.MainActivityViewModel
+import com.example.hamkit.ui.viewmodel.MainPage
 import com.example.hamkit.ui.viewmodel.MainPagerConfig
 import com.example.hamkit.ui.viewmodel.SettingsViewModel
 import top.yukonga.miuix.kmp.basic.Scaffold
@@ -249,6 +251,7 @@ class MainActivity : ComponentActivity() {
                         MainScreen(
                             initialPage = selectedMainPage,
                             onPageChanged = viewModel::setSelectedMainPage,
+                            aiEnabled = uiState.aiAssistantEnabled,
                         )
                     }
 
@@ -387,6 +390,7 @@ val LocalMainViewModel = staticCompositionLocalOf<MainViewModel> { error("LocalM
 fun MainScreen(
     initialPage: Int = 0,
     onPageChanged: (Int) -> Unit = {},
+    aiEnabled: Boolean = false,
 ) {
     val navController = LocalNavigator.current
     val enableBlur = LocalEnableBlur.current
@@ -395,7 +399,12 @@ fun MainScreen(
     // 更新对话框提升到此渲染：启动自动检查与设置页手动检查共用同一弹窗
     val settingsViewModel = appViewModel<SettingsViewModel>()
     val settingsUiState by settingsViewModel.uiState.collectAsStateWithLifecycle()
-    val pagerState = rememberPagerState(initialPage = initialPage, pageCount = { MainPagerConfig.PAGE_COUNT })
+    // 页签集合随 AI 开关变化：首页 → 卫星 →（AI）→ 设置
+    val pages = remember(aiEnabled) { MainPagerConfig.pages(aiEnabled) }
+    val pagerState = rememberPagerState(
+        initialPage = initialPage.coerceIn(0, pages.lastIndex),
+        pageCount = { pages.size },
+    )
     val mainPagerState = rememberMainPagerState(pagerState)
     var userScrollEnabled by remember { mutableStateOf(true) }
     val uiMode = LocalUiMode.current
@@ -421,6 +430,15 @@ fun MainScreen(
     val backdrop = rememberLayerBackdrop {
         drawRect(surfaceColor)
         drawContent()
+    }
+
+    // AI 开关切换后页签重新排布（设置页下标会变）；把当前页落回设置页，避免索引错位
+    var previousAiEnabled by remember { mutableStateOf(aiEnabled) }
+    LaunchedEffect(aiEnabled) {
+        if (previousAiEnabled != aiEnabled) {
+            previousAiEnabled = aiEnabled
+            mainPagerState.animateToPage(MainPagerConfig.settingsIndex(aiEnabled))
+        }
     }
 
     val settledPage = mainPagerState.pagerState.settledPage
@@ -458,10 +476,11 @@ fun MainScreen(
                     userScrollEnabled = userScrollEnabled,
                 ) { page ->
                     val isCurrentPage = page == settledPage
-                    when (page) {
-                        0 -> HomePager(navController, bottomInnerPadding, isCurrentPage)
-                        1 -> AiAssistantScreen(bottomInnerPadding = bottomInnerPadding)
-                        2 -> SettingPager(navController, bottomInnerPadding)
+                    when (pages[page]) {
+                        MainPage.HOME -> HomePager(navController, bottomInnerPadding, isCurrentPage)
+                        MainPage.SATELLITE -> SatelliteTabScreen(bottomInnerPadding = bottomInnerPadding)
+                        MainPage.AI -> AiAssistantScreen(bottomInnerPadding = bottomInnerPadding)
+                        MainPage.SETTINGS -> SettingPager(navController, bottomInnerPadding)
                     }
                 }
             }
@@ -477,6 +496,7 @@ fun MainScreen(
                     Row {
                         SideRail(
                             blurBackdrop = blurBackdrop,
+                            aiEnabled = aiEnabled,
                         )
                         Box(
                             modifier = Modifier
@@ -492,6 +512,7 @@ fun MainScreen(
                     Row {
                         SideRail(
                             blurBackdrop = blurBackdrop,
+                            aiEnabled = aiEnabled,
                         )
                         Box(
                             modifier = Modifier
@@ -512,6 +533,7 @@ fun MainScreen(
                         blurBackdrop = blurBackdrop,
                         backdrop = backdrop,
                         modifier = Modifier.align(Alignment.BottomCenter),
+                        aiEnabled = aiEnabled,
                     )
                 }
             }

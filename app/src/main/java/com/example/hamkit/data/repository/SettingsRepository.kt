@@ -16,4 +16,7 @@ interface SettingsRepository {
     var backgroundAlpha: Float
     var motionScale: String
     var customBackgroundUri: String
+
+    /** AI 助手开关：默认关闭，关闭时导航栏不显示 AI 页。 */
+    var aiAssistantEnabled: Boolean
 }

@@ -89,10 +89,11 @@ fun BottomBar(
     blurBackdrop: LayerBackdrop?,
     backdrop: Backdrop,
     modifier: Modifier = Modifier,
+    aiEnabled: Boolean = false,
 ) {
     when (LocalUiMode.current) {
-        UiMode.Miuix -> BottomBarMiuix(blurBackdrop, backdrop, modifier)
-        UiMode.Material -> BottomBarMaterial()
+        UiMode.Miuix -> BottomBarMiuix(blurBackdrop, backdrop, modifier, aiEnabled)
+        UiMode.Material -> BottomBarMaterial(aiEnabled)
     }
 }
 
@@ -100,9 +101,10 @@ fun BottomBar(
 fun SideRail(
     blurBackdrop: LayerBackdrop?,
     modifier: Modifier = Modifier,
+    aiEnabled: Boolean = false,
 ) {
     when (LocalUiMode.current) {
-        UiMode.Miuix -> NavigationRailMiuix(blurBackdrop, modifier)
-        UiMode.Material -> NavigationRailMaterial(modifier)
+        UiMode.Miuix -> NavigationRailMiuix(blurBackdrop, modifier, aiEnabled)
+        UiMode.Material -> NavigationRailMaterial(modifier, aiEnabled)
     }
 }

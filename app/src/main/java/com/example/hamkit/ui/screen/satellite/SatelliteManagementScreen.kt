@@ -107,11 +107,34 @@ fun SatelliteManagementScreen() {
 }
 
 /**
+ * 导航栏「卫星」一级页面。
+ *
+ * 与 [SatelliteManagementScreen] 共用列表内容，区别只是没有返回按钮，
+ * 并在内容底部叠加一级导航（底栏/侧栏）所需的内边距。
+ */
+@Composable
+fun SatelliteTabScreen(bottomInnerPadding: androidx.compose.ui.unit.Dp) {
+    when (com.example.hamkit.ui.LocalUiMode.current) {
+        com.example.hamkit.ui.UiMode.Miuix -> SatelliteManagementMiuix(
+            showBackButton = false,
+            bottomInnerPadding = bottomInnerPadding,
+        )
+        com.example.hamkit.ui.UiMode.Material -> SatelliteManagementMaterial(
+            showBackButton = false,
+            bottomInnerPadding = bottomInnerPadding,
+        )
+    }
+}
+
+/**
  * 卫星管理页 Miuix 风格：展示附近过境卫星，支持筛选、分类、实时 AMSAT 状态、
  * BJT 分段时间线、在境倒计时等。
  */
 @Composable
-fun SatelliteManagementMiuix() {
+fun SatelliteManagementMiuix(
+    showBackButton: Boolean = true,
+    bottomInnerPadding: androidx.compose.ui.unit.Dp = androidx.compose.ui.unit.Dp(0f),
+) {
     val navigator = LocalNavigator.current
     val mainViewModel = LocalMainViewModel.current
     val locationState by mainViewModel.locationState
@@ -145,15 +168,19 @@ fun SatelliteManagementMiuix() {
             BlurredBar(backdrop) {
                 top.yukonga.miuix.kmp.basic.TopAppBar(
                     color = barColor,
-                    title = stringResource(R.string.satellite_management),
+                    title = stringResource(
+                        if (showBackButton) R.string.satellite_management else R.string.satellite
+                    ),
                     navigationIcon = {
-                        Box(modifier = Modifier.padding(start = 12.dp)) {
-                            IconButton(onClick = dropUnlessResumed { navigator.pop() }) {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                                    contentDescription = null,
-                                    tint = colorScheme.onBackground
-                                )
+                        if (showBackButton) {
+                            Box(modifier = Modifier.padding(start = 12.dp)) {
+                                IconButton(onClick = dropUnlessResumed { navigator.pop() }) {
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                        contentDescription = null,
+                                        tint = colorScheme.onBackground
+                                    )
+                                }
                             }
                         }
                     },
@@ -188,7 +215,8 @@ fun SatelliteManagementMiuix() {
             onToggleReminder = mainViewModel::toggleSatelliteReminder,
             onGetLocation = mainViewModel::refreshLocationOnly,
             onUpdateSource = mainViewModel::refreshSatelliteSourceOnly,
-            contentPadding = innerPadding
+            contentPadding = innerPadding,
+            bottomInnerPadding = bottomInnerPadding,
         )
 
         if (showFilterDialog) {
@@ -231,7 +259,8 @@ private fun SatelliteManagementContent(
     onToggleReminder: (Int) -> Unit,
     onGetLocation: () -> Unit,
     onUpdateSource: () -> Unit,
-    contentPadding: PaddingValues
+    contentPadding: PaddingValues,
+    bottomInnerPadding: androidx.compose.ui.unit.Dp = androidx.compose.ui.unit.Dp(0f),
 ) {
     // 订阅 AMSAT 状态字典，状态变化时触发重组以更新 effectiveStatus / isInherited
     @Suppress("UnusedVariable")
@@ -292,7 +321,12 @@ private fun SatelliteManagementContent(
             .padding(contentPadding)
             .overScrollVertical()
             .scrollEndHaptic(),
-        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
+        contentPadding = PaddingValues(
+            start = 12.dp,
+            top = 12.dp,
+            end = 12.dp,
+            bottom = 12.dp + bottomInnerPadding,
+        ),
         verticalArrangement = Arrangement.spacedBy(12.dp),
         overscrollEffect = null,
     ) {

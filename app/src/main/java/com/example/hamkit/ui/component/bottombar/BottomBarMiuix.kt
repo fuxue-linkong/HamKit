@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Cottage
+import androidx.compose.material.icons.rounded.Satellite
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -42,12 +43,13 @@ fun BottomBarMiuix(
     blurBackdrop: LayerBackdrop?,
     backdrop: Backdrop,
     modifier: Modifier,
+    aiEnabled: Boolean = false,
 ) {
     val mainState = LocalMainPagerState.current
     val enableFloatingBottomBar = LocalEnableFloatingBottomBar.current
     val enableFloatingBottomBarBlur = LocalEnableFloatingBottomBarBlur.current
 
-    val items = BottomBarDestination.entries.map { destination ->
+    val items = BottomBarDestination.items(aiEnabled).map { destination ->
         NavigationItem(
             label = stringResource(destination.label),
             icon = destination.icon,
@@ -121,8 +123,17 @@ enum class BottomBarDestination(
 ) {
     Home(R.string.home, Icons.Rounded.Cottage),
 
-    /** AI 助手：问答 + 调用 App 内功能（工具能力随 P1 上线）。 */
+    /** 卫星：一级页面，独立于首页的完整卫星列表。 */
+    Satellite(R.string.satellite, Icons.Rounded.Satellite),
+
+    /** AI 助手：问答 + 调用 App 内功能（默认关闭，由设置开关控制）。 */
     Ai(R.string.ai, Icons.Rounded.AutoAwesome),
 
-    Setting(R.string.settings, Icons.Rounded.Settings)
+    Setting(R.string.settings, Icons.Rounded.Settings);
+
+    companion object {
+        /** 按 AI 开关过滤后的页签顺序（与 MainPagerConfig 的页序保持一致）。 */
+        fun items(aiEnabled: Boolean): List<BottomBarDestination> =
+            entries.filter { it != Ai || aiEnabled }
+    }
 }

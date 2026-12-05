@@ -1,4 +1,4 @@
-﻿package com.example.hamkit.ui.viewmodel
+package com.example.hamkit.ui.viewmodel
 
 import com.example.hamkit.HamKitApplication
 import com.example.hamkit.data.repository.SettingsRepository
@@ -43,6 +43,7 @@ class FakeSettingsRepository : SettingsRepository {
     override var motionScale: String = "STANDARD"
     override var backgroundAlpha: Float = 1f
     override var customBackgroundUri: String = ""
+    override var aiAssistantEnabled: Boolean = false
 }
 
 /**

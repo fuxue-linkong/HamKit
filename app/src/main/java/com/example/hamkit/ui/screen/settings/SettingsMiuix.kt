@@ -329,9 +329,10 @@ fun SettingPagerMiuix(
                             loadingDialog = loadingDialog
                         )
                         val aiAssistant = stringResource(id = R.string.settings_ai_assistant)
-                        ArrowPreference(
+                        // AI 助手默认关闭：开关控制导航栏是否出现 AI 页
+                        SwitchPreference(
                             title = aiAssistant,
-                            summary = stringResource(id = R.string.settings_ai_assistant_summary),
+                            summary = stringResource(id = R.string.settings_ai_assistant_toggle_summary),
                             startAction = {
                                 Icon(
                                     Icons.Rounded.AutoAwesome,
@@ -340,8 +341,16 @@ fun SettingPagerMiuix(
                                     tint = colorScheme.onBackground
                                 )
                             },
-                            onClick = actions.onOpenAiSettings,
+                            checked = uiState.aiAssistantEnabled,
+                            onCheckedChange = actions.onSetAiAssistantEnabled,
                         )
+                        if (uiState.aiAssistantEnabled) {
+                            ArrowPreference(
+                                title = stringResource(id = R.string.settings_ai_assistant_settings),
+                                summary = stringResource(id = R.string.settings_ai_assistant_summary),
+                                onClick = actions.onOpenAiSettings,
+                            )
+                        }
                         val privacy = stringResource(id = R.string.about_privacy)
                         ArrowPreference(
                             title = privacy,

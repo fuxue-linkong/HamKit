@@ -51,6 +51,7 @@ class MainActivityViewModel(
             enableFloatingBottomBar = settingRepo.enableFloatingBottomBar,
             enableFloatingBottomBarBlur = settingRepo.enableFloatingBottomBarBlur,
             uiMode = UiMode.fromValue(settingRepo.uiMode),
+            aiAssistantEnabled = settingRepo.aiAssistantEnabled,
         )
     }
 
@@ -65,6 +66,7 @@ class MainActivityViewModel(
             "enable_floating_bottom_bar",
             "enable_floating_bottom_bar_blur",
             "ui_mode",
+            "ai_assistant_enabled",
         )
     }
 }
@@ -73,7 +75,7 @@ private const val SELECTED_MAIN_PAGE_KEY = "selected_main_page"
 
 private class MainPageState(
     private val savedStateHandle: SavedStateHandle,
-    prefs: SharedPreferences,
+    private val prefs: SharedPreferences,
 ) {
     init {
         val savedPage = savedStateHandle.get<Int>(SELECTED_MAIN_PAGE_KEY) ?: 0
@@ -84,32 +86,49 @@ private class MainPageState(
     val selectedPage: StateFlow<Int> = savedStateHandle.getStateFlow(SELECTED_MAIN_PAGE_KEY, 0)
 
     fun updateSelectedPage(page: Int) {
-        savedStateHandle[SELECTED_MAIN_PAGE_KEY] = MainPagerConfig.coercePage(page)
+        // 页数随 AI 开关变化，保存前按当前布局收敛索引
+        savedStateHandle[SELECTED_MAIN_PAGE_KEY] = MainPagerConfig.coercePage(
+            page = page,
+            aiEnabled = prefs.getBoolean(MainPagerConfig.KEY_AI_ASSISTANT_ENABLED, false),
+        )
     }
 }
 
-object MainPagerConfig {
-    const val PAGE_COUNT = 3
-    const val LAST_PAGE_INDEX = PAGE_COUNT - 1
+/** 主导航的一级页面。页序由 [MainPagerConfig.pages] 决定。 */
+enum class MainPage { HOME, SATELLITE, AI, SETTINGS }
 
-    /** 新增 AI 页后的设置页下标（旧版本为 1）。 */
-    const val SETTINGS_PAGE_INDEX = 2
+object MainPagerConfig {
+    /** 与 SettingsRepositoryImpl 共用的 prefs key。 */
+    const val KEY_AI_ASSISTANT_ENABLED = "ai_assistant_enabled"
 
     private const val MIGRATION_KEY = "main_page_ai_migrated"
 
+    /** 当前开关下的页序：首页 → 卫星 →（AI）→ 设置。 */
+    fun pages(aiEnabled: Boolean): List<MainPage> = buildList {
+        add(MainPage.HOME)
+        add(MainPage.SATELLITE)
+        if (aiEnabled) add(MainPage.AI)
+        add(MainPage.SETTINGS)
+    }
+
+    /** 设置页在当前布局中的下标（切换 AI 开关后当前页落回这里）。 */
+    fun settingsIndex(aiEnabled: Boolean): Int = pages(aiEnabled).indexOf(MainPage.SETTINGS)
+
+    fun coercePage(page: Int, aiEnabled: Boolean): Int =
+        page.coerceIn(0, pages(aiEnabled).lastIndex)
+
     /**
-     * 旧存档迁移：`selected_main_page = 1` 在旧版本表示"设置"，在新版本表示"AI"。
-     * 只在升级后的首次调用执行一次，之后沿用正常索引。
+     * 旧存档迁移：两页时代 `selected_main_page = 1` 表示"设置"，
+     * 新增 AI 页后设置页移到 2。只在升级后的首次调用执行一次。
      */
     fun migrateLegacyPage(savedPage: Int, prefs: SharedPreferences): Int {
-        if (prefs.getBoolean(MIGRATION_KEY, false)) return coercePage(savedPage)
+        val aiEnabled = prefs.getBoolean(KEY_AI_ASSISTANT_ENABLED, false)
+        if (prefs.getBoolean(MIGRATION_KEY, false)) return coercePage(savedPage, aiEnabled)
         val migrated = when (savedPage) {
-            1 -> SETTINGS_PAGE_INDEX
+            1 -> 2
             else -> savedPage
         }
         prefs.edit().putBoolean(MIGRATION_KEY, true).apply()
-        return coercePage(migrated)
+        return coercePage(migrated, aiEnabled)
     }
-
-    fun coercePage(page: Int): Int = page.coerceIn(0, LAST_PAGE_INDEX)
 }

@@ -72,4 +72,9 @@ class SettingsRepositoryImpl : SettingsRepository {
     override var customBackgroundUri: String
         get() = prefs.getString("custom_bg_uri", "") ?: ""
         set(value) = prefs.edit { putString("custom_bg_uri", value) }
+
+    // AI 助手默认关闭：新装/升级后导航栏只有首页、卫星、设置三页
+    override var aiAssistantEnabled: Boolean
+        get() = prefs.getBoolean("ai_assistant_enabled", false)
+        set(value) = prefs.edit { putBoolean("ai_assistant_enabled", value) }
 }
