@@ -731,6 +731,7 @@ private fun SatelliteManagementItem(
             progress = passProgress,
             active = inPass,
             accentColor = colorScheme.primary,
+            totalDurationMillis = (pass?.losTime?.toEpochMilli() ?: 0L) - (pass?.aosTime?.toEpochMilli() ?: 0L),
         ) {
             Column(
                 modifier = Modifier

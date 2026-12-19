@@ -43,12 +43,14 @@ import kotlin.math.sin
  * @param progress 目标进度 0..1（1=入境满格，0=出境）
  * @param active   是否处于在境阶段
  * @param accentColor 主题主色，填充与边框均由此派生
+ * @param totalDurationMillis 本次过境总时长（AOS→LOS），用于计算最后 3 秒的边框渐隐
  */
 @Composable
 fun SatellitePassCardContainer(
     progress: Float,
     active: Boolean,
     accentColor: Color,
+    totalDurationMillis: Long,
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit,
 ) {
@@ -143,11 +145,12 @@ fun SatellitePassCardContainer(
                 drawPath(mainWave, color = fillMain)
             }
 
-            // 边框：在境开始时为主色，随剩余时间渐变为白色并同时淡出透明
+            // 边框：整个在境期间保持主色，只在出境前最后 3 秒逐渐淡成透明
             val strokePx = 1.5.dp.toPx()
             val inset = strokePx / 2f
-            val borderColor = lerp(accentColor, Color.White, 1f - p)
-                .copy(alpha = p.coerceIn(0f, 1f))
+            val borderAlpha = satellitePassBorderAlpha(p, totalDurationMillis)
+            val borderColor = lerp(accentColor, Color.White, 1f - borderAlpha)
+                .copy(alpha = borderAlpha)
             drawRoundRect(
                 color = borderColor,
                 topLeft = Offset(inset, inset),

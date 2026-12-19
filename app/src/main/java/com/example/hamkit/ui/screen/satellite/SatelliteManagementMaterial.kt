@@ -738,6 +738,7 @@ private fun SatelliteItemMaterial(
             progress = passProgress,
             active = inPass,
             accentColor = MaterialTheme.colorScheme.primary,
+            totalDurationMillis = (pass?.losTime?.toEpochMilli() ?: 0L) - (pass?.aosTime?.toEpochMilli() ?: 0L),
         ) {
             Column(
                 modifier = Modifier

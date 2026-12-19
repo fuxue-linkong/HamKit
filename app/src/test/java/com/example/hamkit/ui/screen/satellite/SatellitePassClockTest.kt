@@ -143,4 +143,29 @@ class SatellitePassClockTest {
             0f,
         )
     }
+
+    @Test
+    fun `border stays opaque until the final 3 seconds`() {
+        val duration = 480_000L // 8 分钟过境
+        // 剩余 10 秒：进度 10/480，不在最后 3 秒内 → 完全不透明
+        assertEquals(1f, satellitePassBorderAlpha(10_000f / duration.toFloat(), duration), 1e-4f)
+        // 剩余 3 秒：刚好进入渐隐起点 → 仍为 1
+        assertEquals(1f, satellitePassBorderAlpha(3_000f / duration.toFloat(), duration), 1e-4f)
+        // 剩余 1.5 秒：淡到一半
+        assertEquals(0.5f, satellitePassBorderAlpha(1_500f / duration.toFloat(), duration), 1e-4f)
+        // 剩余 0.6 秒：淡到 0.2
+        assertEquals(0.2f, satellitePassBorderAlpha(600f / duration.toFloat(), duration), 1e-4f)
+        // 出境：透明
+        assertEquals(0f, satellitePassBorderAlpha(0f, duration), 1e-4f)
+        // 异常时长：透明，避免除零
+        assertEquals(0f, satellitePassBorderAlpha(0.5f, 0L), 1e-4f)
+    }
+
+    @Test
+    fun `short pass fades over its whole duration`() {
+        // 过境不足 3 秒时按整段淡出
+        assertEquals(0.5f, satellitePassBorderAlpha(0.5f, 1_500L), 1e-4f)
+        assertEquals(0f, satellitePassBorderAlpha(0f, 1_500L), 1e-4f)
+        assertEquals(1f, satellitePassBorderAlpha(1f, 1_500L), 1e-4f)
+    }
 }

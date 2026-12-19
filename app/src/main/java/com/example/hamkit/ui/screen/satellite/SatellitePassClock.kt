@@ -73,6 +73,25 @@ fun satellitePassProgress(pass: SatelliteInfo?, nowMillis: Long): Float {
         .coerceIn(0f, 1f)
 }
 
+/** 边框在出境前开始渐隐的时长：最后 3 秒 */
+private const val BORDER_FADE_OUT_MS = 3_000L
+
+/**
+ * 在境卡片边框的透明度：只在该次过境最后 3 秒渐隐，之前保持完全不透明。
+ *
+ * @param progress 当前在境进度（0..1，出境为 0）
+ * @param totalDurationMillis 该次过境总时长 AOS→LOS（毫秒）
+ */
+fun satellitePassBorderAlpha(progress: Float, totalDurationMillis: Long): Float {
+    if (totalDurationMillis <= 0L) return 0f
+    val p = progress.coerceIn(0f, 1f)
+    // 最后 3 秒对应的进度区间；过境本身不足 3 秒时整段淡出
+    val fadeStartProgress = (BORDER_FADE_OUT_MS.toFloat() / totalDurationMillis.toFloat())
+        .coerceIn(0f, 1f)
+    if (fadeStartProgress <= 0f) return 1f
+    return (p / fadeStartProgress).coerceIn(0f, 1f)
+}
+
 /**
  * 倒计时格式：不足 1 小时显示 `m:ss`，满 1 小时显示 `h:mm:ss`。
  * 列表行与详情页共用，保证同一剩余时间的显示口径一致。
