@@ -51,6 +51,7 @@ import com.example.hamkit.ui.component.StatEmphasis
 @Composable
 fun SatelliteMapMaterial(catalogNumber: Int, onBack: () -> Unit = {}) {
     val mainViewModel = LocalMainViewModel.current
+    rememberSatellitePassLiveUpdates()
     val session = rememberSatelliteLiveSession(catalogNumber)
     val tracker = rememberSatelliteLiveTracker(catalogNumber)
     val liveInfo by if (tracker != null) {

@@ -38,12 +38,12 @@ import androidx.compose.material.icons.rounded.NotificationsNone
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.State
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -75,7 +75,6 @@ import com.example.hamkit.ui.theme.LocalEnableBlur
 import com.example.hamkit.ui.theme.SafeColors
 import com.example.hamkit.ui.util.BlurredBar
 import com.example.hamkit.ui.util.rememberBlurBackdrop
-import kotlinx.coroutines.delay
 import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
@@ -88,7 +87,6 @@ import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
-import java.time.Duration
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -137,6 +135,8 @@ fun SatelliteManagementMiuix(
 ) {
     val navigator = LocalNavigator.current
     val mainViewModel = LocalMainViewModel.current
+    // 页面 RESUMED 期间每秒推进过境状态（AOS/LOS 自动切换、结束后补算下一次）
+    rememberSatellitePassLiveUpdates()
     val locationState by mainViewModel.locationState
     val satelliteState by mainViewModel.satelliteState
     val categoryConfig by mainViewModel.satelliteCategoryConfig
@@ -277,22 +277,15 @@ private fun SatelliteManagementContent(
     }
     val totalCount = satelliteItems.size
     val categorizedNumbers = categoryConfig.categorizedCatalogNumbers
-    // 预计算已分类数量：列表规模可达 1.6 万，且本页存在 5 秒一次的倒计时重组
+    // 预计算已分类数量：列表规模可达 1.6 万，且列表行会随倒计时每秒重组
     val categorizedCount = remember(satelliteItems, categorizedNumbers) {
         satelliteItems.count { it.catalogNumber in categorizedNumbers }
     }
 
-    // 统一倒计时时钟：仅当有在境卫星时每 5 秒更新，避免每颗卫星各自 LaunchedEffect
-    var inPassNowMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    val hasInPassSatellites = filteredSatellites.any { it.isCurrentlyVisible }
-    LaunchedEffect(hasInPassSatellites) {
-        if (hasInPassSatellites) {
-            while (true) {
-                inPassNowMillis = System.currentTimeMillis()
-                delay(5000)
-            }
-        }
-    }
+    // 统一每秒时钟：只要存在带过境信息的卫星就更新。
+    // 以 State 传给行内读取，父级不订阅其变化，避免整页每秒重组。
+    val hasPassSatellites = filteredSatellites.any { it.pass != null }
+    val liveNowMillis = rememberLiveNowMillis(hasPassSatellites)
 
     // 预计算每颗卫星的有效状态（含延续标记），避免 items 块内逐项查询触发重组
     val statusCache = remember(statusEntries, filteredSatellites) {
@@ -394,7 +387,7 @@ private fun SatelliteManagementContent(
                             .sorted(),
                         reminderEnabled = sat.catalogNumber in categoryConfig.reminderFlags,
                         isStatusInherited = isInherited,
-                        nowMillis = if (sat.isCurrentlyVisible) inPassNowMillis else 0L,
+                        nowMillisState = liveNowMillis,
                         statusSegments = satelliteState.segmentStatuses[sat.catalogNumber],
                         onOpenCategoryPicker = { onShowCategoryPicker(sat.catalogNumber) },
                         onToggleReminder = { onToggleReminder(sat.catalogNumber) },
@@ -686,7 +679,7 @@ private fun SatelliteManagementItem(
     assignedCategoryNames: List<String>,
     reminderEnabled: Boolean,
     isStatusInherited: Boolean,
-    nowMillis: Long,
+    nowMillisState: State<Long>,
     statusSegments: List<SegmentStatus>?,
     onOpenCategoryPicker: () -> Unit,
     onToggleReminder: () -> Unit,
@@ -695,22 +688,12 @@ private fun SatelliteManagementItem(
     // 分段时间线默认折叠，点击展开按钮展开
     var expanded by rememberSaveable(satellite.catalogNumber) { mutableStateOf(false) }
 
-    // 过境信息（无过境的卫星不显示时间徽章）
+    // 过境信息（无过境的卫星不显示时间徽章）；只在行内订阅每秒时钟
     val pass = satellite.pass
+    val nowMillis by nowMillisState
 
-    val timeInfo = remember(pass?.aosTime, pass?.losTime, pass?.isCurrentlyVisible, nowMillis) {
-        val formatter = satelliteTimeFormatter
-        val zone = ZoneId.systemDefault()
-        when {
-            pass == null -> null
-            pass.isCurrentlyVisible -> {
-                val losTime = pass.losTime.atZone(zone).format(formatter)
-                val now = if (nowMillis > 0) Instant.ofEpochMilli(nowMillis) else Instant.now()
-                val remainingSeconds = Duration.between(now, pass.losTime).seconds
-                SatelliteTimeInfo.InPass(losTime, formatRemainingTime(remainingSeconds))
-            }
-            else -> SatelliteTimeInfo.Upcoming(pass.aosTime.atZone(zone).format(formatter))
-        }
+    val clockState = remember(pass?.aosTime, pass?.losTime, nowMillis) {
+        satellitePassClockState(pass, nowMillis)
     }
 
     // 强调色：已归入分类用 tertiaryContainer 背景；在境仅加 primary 边框，背景保持 surface
@@ -728,7 +711,7 @@ private fun SatelliteManagementItem(
         modifier = Modifier
             .fillMaxWidth()
             .then(
-                if (pass?.isCurrentlyVisible == true) {
+                if (clockState is SatellitePassClockState.InPass) {
                     Modifier.border(
                         width = 1.5.dp,
                         color = colorScheme.primary,
@@ -882,33 +865,51 @@ private fun SatelliteManagementItem(
 
             Spacer(Modifier.height(10.dp))
 
-            // 时间徽章 + 在境进度条（无过境的卫星显示占位）
-            when (timeInfo) {
-                is SatelliteTimeInfo.InPass -> {
+            // 时间徽章 + 实时倒计时（无过境的卫星显示占位）
+            when (clockState) {
+                is SatellitePassClockState.InPass -> {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         TimeBadge(
                             label = stringResource(R.string.los_time),
-                            value = timeInfo.losTime,
+                            value = clockState.losText,
                             isActive = true
                         )
                         TimeBadge(
                             label = stringResource(R.string.time_remaining),
-                            value = timeInfo.remainingText,
+                            value = clockState.remainingText,
                             isActive = true
                         )
                     }
                 }
-                is SatelliteTimeInfo.Upcoming -> {
-                    TimeBadge(
-                        label = stringResource(R.string.aos_time),
-                        value = timeInfo.aosTime,
-                        isActive = false
+                is SatellitePassClockState.Upcoming -> {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        TimeBadge(
+                            label = stringResource(R.string.aos_time),
+                            value = clockState.aosText,
+                            isActive = false
+                        )
+                        TimeBadge(
+                            label = stringResource(R.string.time_remaining),
+                            value = clockState.remainingText,
+                            isActive = false
+                        )
+                    }
+                }
+                SatellitePassClockState.Ended -> {
+                    Text(
+                        text = stringResource(R.string.pass_ended_updating),
+                        fontSize = 11.sp,
+                        color = colorScheme.onSurfaceVariantSummary.copy(alpha = 0.55f),
+                        modifier = Modifier.padding(vertical = 6.dp)
                     )
                 }
-                null -> {
+                SatellitePassClockState.None -> {
                     // E5 整改：无过境占位降饱和度（避免与真实时间徽章等重导致扫读误判）
                     Text(
                         text = stringResource(R.string.no_pass_hint),
@@ -1029,22 +1030,6 @@ private fun RadioStatusBadge(radio: RadioInfo) {
 
 /** 频率（Hz）→ 可读文本（MHz，3 位小数） */
 private fun formatMHz(hz: Long): String = "%.3f".format(Locale.US, hz / 1_000_000.0)
-
-// ---- 时间相关辅助 ----
-
-private val satelliteTimeFormatter = DateTimeFormatter.ofPattern("MM-dd HH:mm")
-
-private sealed class SatelliteTimeInfo {
-    data class InPass(val losTime: String, val remainingText: String) : SatelliteTimeInfo()
-    data class Upcoming(val aosTime: String) : SatelliteTimeInfo()
-}
-
-private fun formatRemainingTime(seconds: Long): String {
-    if (seconds <= 0) return "0秒"
-    val minutes = seconds / 60
-    val remainingSeconds = seconds % 60
-    return if (minutes > 0) "${minutes}分${remainingSeconds}秒" else "${remainingSeconds}秒"
-}
 
 @Composable
 private fun TimeBadge(label: String, value: String, isActive: Boolean) {

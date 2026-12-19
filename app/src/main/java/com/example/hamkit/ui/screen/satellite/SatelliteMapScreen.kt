@@ -63,6 +63,7 @@ fun SatelliteMapScreen(catalogNumber: Int, onBack: () -> Unit = {}) {
 @Composable
 fun SatelliteMapMiuix(catalogNumber: Int, onBack: () -> Unit = {}) {
     val mainViewModel = LocalMainViewModel.current
+    rememberSatellitePassLiveUpdates()
     val locationState by mainViewModel.locationState
     val session = rememberSatelliteLiveSession(catalogNumber)
     val tracker = rememberSatelliteLiveTracker(catalogNumber)

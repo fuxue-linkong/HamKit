@@ -40,6 +40,9 @@ import com.example.hamkit.data.satellite.SatelliteInfo
 import com.example.hamkit.data.satellite.SatelliteListItem
 import com.example.hamkit.data.satellite.SatellitePredictCacheStore
 import com.example.hamkit.data.satellite.SatellitePredictor
+import com.example.hamkit.data.satellite.predictNextPassAfter
+import com.example.hamkit.data.satellite.replaceSatellitePass
+import com.example.hamkit.data.satellite.syncSatellitePassVisibility
 import com.example.hamkit.data.satellite.SatelliteStatusTracker
 import com.example.hamkit.data.satellite.SegmentStatus
 import com.example.hamkit.data.wearable.WearableAlertDispatcher
@@ -68,8 +71,10 @@ import com.example.hamkit.data.zone.ZoneResolver
 import com.example.hamkit.radioApp
 import com.example.hamkit.ui.util.ImageColorExtractor
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -84,6 +89,9 @@ import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
 import java.io.File
+
+/** 实时过境校正的轮询间隔：每秒一次，仅做时间比较 */
+private const val LIVE_PASS_TICK_MS = 1_000L
 
 /**
  * 主 ViewModel：定位、卫星过境预测、天气、每日一言、CW 练习、日程提醒。
@@ -132,6 +140,14 @@ class MainViewModel : ViewModel() {
     private var satelliteOnlyJob: Job? = null
     private var locationOnlyJob: Job? = null
     private var predictJob: Job? = null
+
+    // ── 卫星过境实时更新 ──
+    // 卫星相关页面 RESUMED 时通过 startLivePassUpdates() 注册消费方，离开时注销。
+    // 计数归零即取消每秒校正与单星重算，避免在后台空转耗电。
+    private var livePassConsumers = 0
+    private var livePassJob: Job? = null
+    // 正在为哪些卫星重算「下一次过境」；值为重算协程的 Job，stop 时整体取消
+    private val livePassRefreshInFlight = HashMap<Int, Job>()
     // 卫星分段状态拉取 Job：与主刷新解耦，结果异步回填 satelliteState.segmentStatuses
     private var segmentStatusJob: Job? = null
     // 分段状态最近一次拉取时间，1 小时内不重复请求 AMSAT
@@ -1045,7 +1061,129 @@ class MainViewModel : ViewModel() {
         stopContinuousLocationUpdates()
         statusTracker.stop()
         cwPlayer.stop()
+        // 页面已不在时也清掉实时过境计时
+        livePassConsumers = 0
+        livePassRefreshInFlight.clear()
     }
+
+    /**
+     * 开始实时过境更新（引用计数）。
+     *
+     * 所有会展示卫星过境的页面在 RESUMED 时调用、暂停/销毁时调用
+     * [stopLivePassUpdates]。多个页面同时注册时只在最后一个离开后停止。
+     */
+    fun startLivePassUpdates() {
+        livePassConsumers++
+        if (livePassJob?.isActive == true) return
+        livePassJob = viewModelScope.launch {
+            while (true) {
+                runLivePassTick()
+                delay(LIVE_PASS_TICK_MS)
+            }
+        }
+    }
+
+    /**
+     * 结束实时过境更新（引用计数）。计数归零时取消每秒校正与所有在途单星重算。
+     */
+    fun stopLivePassUpdates() {
+        if (livePassConsumers > 0) livePassConsumers--
+        if (livePassConsumers == 0) {
+            livePassJob?.cancel()
+            livePassJob = null
+            livePassRefreshInFlight.clear()
+        }
+    }
+
+    /**
+     * 每秒执行一次：校正过境可见性，并为刚结束的卫星单独重算下一次过境。
+     *
+     * 只遍历当前有过境预测的卫星（非全量 TLE），每秒仅做时间比较；
+     * SGP4 只在某颗卫星 LOS 之后对该星执行一次。
+     */
+    private fun CoroutineScope.runLivePassTick() {
+        val state = _satelliteState.value
+        if (state.satellites.isEmpty()) return
+        val nowMillis = System.currentTimeMillis()
+
+        val sync = syncSatellitePassVisibility(state.satellites, nowMillis)
+        if (sync.changed) {
+            applyLiveSatellitePasses(sync.passes)
+        }
+        if (sync.endedCatalogNumbers.isEmpty()) return
+
+        val location = _locationState.value.result
+        val tlesByCatalog = state.cachedTles.associateBy { it.tle.catnum }
+        for (catalogNumber in sync.endedCatalogNumbers) {
+            if (livePassRefreshInFlight.containsKey(catalogNumber)) continue
+
+            // 以「这次即将/正在结束的过境」作为身份标记，完成时若已被全量预测替换则丢弃结果
+            val pass = state.satellites.firstOrNull { it.catalogNumber == catalogNumber } ?: continue
+            val aos = pass.aosTime
+            val los = pass.losTime
+            val sourcedTle = tlesByCatalog[catalogNumber]
+
+            if (location == null || sourcedTle == null) {
+                // 缺位置或 TLE：先移除过期过境，避免每秒重复尝试；等现有全量预测流程补回
+                applyLiveSatellitePasses(
+                    replaceSatellitePass(_satelliteState.value.satellites, catalogNumber, null)
+                )
+                continue
+            }
+
+            val latitude = location.latitude
+            val longitude = location.longitude
+            // 起点紧贴本次 LOS 之后；predictNextPassAfter 会在同一 tick 内跳过
+            // LOS 精度带来的本次尾部，直接得到下一次过境（不需要等到墙钟时间过去）
+            val afterMillis = maxOf(nowMillis, los.toEpochMilli() + 1_000L)
+
+            val job = launch {
+                try {
+                    val next = try {
+                        predictNextPassAfter(
+                            sourcedTle = sourcedTle,
+                            latitude = latitude,
+                            longitude = longitude,
+                            afterMillis = afterMillis,
+                        )
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        Log.w("MainViewModel", "live next-pass refresh failed for $catalogNumber", e)
+                        null
+                    }
+
+                    val latest = _satelliteState.value.satellites
+                        .firstOrNull { it.catalogNumber == catalogNumber }
+                    if (latest != null && latest.aosTime == aos && latest.losTime == los) {
+                        val updated = replaceSatellitePass(
+                            _satelliteState.value.satellites,
+                            catalogNumber,
+                            next,
+                        )
+                        applyLiveSatellitePasses(updated)
+                    }
+                } finally {
+                    // 只清理自己登记的那条在途记录；stop 清空后用新 job 重算时不能误删
+                    if (livePassRefreshInFlight[catalogNumber] === currentCoroutineContext()[Job]) {
+                        livePassRefreshInFlight.remove(catalogNumber)
+                    }
+                }
+            }
+            livePassRefreshInFlight[catalogNumber] = job
+        }
+    }
+
+    /**
+     * 只更新过境列表与内存预测缓存，不触碰 TLE 更新时间、提醒项与持久化预测缓存。
+     */
+    private fun applyLiveSatellitePasses(passes: List<SatelliteInfo>) {
+        _satelliteState.value = _satelliteState.value.copy(satellites = passes)
+        if (cachedPredictionSatellites != null) {
+            cachedPredictionSatellites = passes
+        }
+    }
+
 
     /**
      * 仅刷新定位（不重新获取卫星数据）。用于卫星页"获取定位"按钮。

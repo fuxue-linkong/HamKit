@@ -1,0 +1,113 @@
+package com.example.hamkit.ui.screen.satellite
+
+import com.example.hamkit.data.satellite.SatelliteInfo
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.time.Instant
+import java.time.ZoneOffset
+import java.time.format.DateTimeFormatter
+
+/**
+ * 过境实时展示相位与倒计时格式测试。
+ */
+class SatellitePassClockTest {
+
+    private val formatter = DateTimeFormatter.ofPattern("MM-dd HH:mm")
+    private val utc = ZoneOffset.UTC
+
+    private fun pass(aos: Instant, los: Instant) = SatelliteInfo(
+        name = "ISS",
+        catalogNumber = 25544,
+        modes = emptyList(),
+        aosTime = aos,
+        losTime = los,
+        maxElevation = 42.0,
+        aosAzimuth = 0,
+        losAzimuth = 0,
+    )
+
+    private fun millis(text: String): Long = Instant.parse(text).toEpochMilli()
+
+    @Test
+    fun `no pass yields None`() {
+        assertEquals(
+            SatellitePassClockState.None,
+            satellitePassClockState(null, millis("2026-08-09T10:00:00Z"), utc, formatter),
+        )
+    }
+
+    @Test
+    fun `before AOS shows upcoming with live countdown`() {
+        val now = Instant.parse("2026-08-09T10:00:00Z")
+        val state = satellitePassClockState(
+            pass = pass(aos = Instant.parse("2026-08-09T10:01:30Z"), los = Instant.parse("2026-08-09T10:10:00Z")),
+            nowMillis = now.toEpochMilli(),
+            zone = utc,
+            formatter = formatter,
+        )
+        assertEquals(
+            SatellitePassClockState.Upcoming(aosText = "08-09 10:01", remainingText = "1:30"),
+            state,
+        )
+    }
+
+    @Test
+    fun `between AOS and LOS shows in-pass with remaining time`() {
+        val now = Instant.parse("2026-08-09T10:05:00Z")
+        val state = satellitePassClockState(
+            pass = pass(aos = Instant.parse("2026-08-09T10:00:00Z"), los = Instant.parse("2026-08-09T10:05:59Z")),
+            nowMillis = now.toEpochMilli(),
+            zone = utc,
+            formatter = formatter,
+        )
+        assertEquals(
+            SatellitePassClockState.InPass(losText = "08-09 10:05", remainingText = "0:59"),
+            state,
+        )
+    }
+
+    @Test
+    fun `after LOS shows ended regardless of stale visibility flag`() {
+        val now = Instant.parse("2026-08-09T10:10:01Z")
+        val state = satellitePassClockState(
+            // 即使预测快照仍标记为在境，实时相位也必须已经结束
+            pass = pass(aos = Instant.parse("2026-08-09T10:00:00Z"), los = Instant.parse("2026-08-09T10:10:00Z"))
+                .copy(isCurrentlyVisible = true),
+            nowMillis = now.toEpochMilli(),
+            zone = utc,
+            formatter = formatter,
+        )
+        assertTrue(state is SatellitePassClockState.Ended)
+    }
+
+    @Test
+    fun `remaining time uses m ss below one hour and h mm ss above`() {
+        assertEquals("0:59", formatPassRemaining(59_999L))
+        assertEquals("0:00", formatPassRemaining(-5_000L))
+        assertEquals("1:00:00", formatPassRemaining(3_600_000L))
+        assertEquals("1:01:01", formatPassRemaining(3_661_000L))
+        assertEquals("47:59:59", formatPassRemaining(47L * 3600L * 1000L + 59L * 60_000L + 59_000L))
+    }
+
+    @Test
+    fun `detail pass countdown reuses the same remaining formatter`() {
+        val aos = Instant.parse("2026-08-09T11:00:00Z")
+        val los = Instant.parse("2026-08-09T11:10:00Z")
+        val before = Instant.parse("2026-08-09T10:00:00Z")
+
+        assertEquals(
+            "距 AOS 1:00:00",
+            formatPassCountdown(aos, los, before.toEpochMilli()),
+        )
+        assertEquals(
+            "在境 · 距 LOS 10:00",
+            formatPassCountdown(aos, los, Instant.parse("2026-08-09T11:00:00Z").toEpochMilli()),
+        )
+        assertEquals(
+            "过境已结束",
+            formatPassCountdown(aos, los, Instant.parse("2026-08-09T11:10:01Z").toEpochMilli()),
+        )
+        assertEquals("", formatPassCountdown(null, null, before.toEpochMilli()))
+    }
+}

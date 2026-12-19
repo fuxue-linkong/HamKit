@@ -66,6 +66,7 @@ import com.example.hamkit.ui.theme.SafeColors
 fun SatelliteDetailMaterial(catalogNumber: Int, onBack: () -> Unit = {}) {
     val navigator = LocalNavigator.current
     val mainViewModel = LocalMainViewModel.current
+    rememberSatellitePassLiveUpdates()
     val locationState by mainViewModel.locationState
     val radioMap by mainViewModel.radioMap
     val session = rememberSatelliteLiveSession(catalogNumber)

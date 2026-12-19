@@ -55,6 +55,7 @@ import com.example.hamkit.ui.theme.SafeColors
 @Composable
 fun SatelliteRadarMaterial(catalogNumber: Int, onBack: () -> Unit = {}) {
     val mainViewModel = LocalMainViewModel.current
+    rememberSatellitePassLiveUpdates()
     val locationState by mainViewModel.locationState
     val session = rememberSatelliteLiveSession(catalogNumber)
     val tracker = rememberSatelliteLiveTracker(catalogNumber)

@@ -243,6 +243,7 @@
     <string name="upcoming" translatable="false">即将入境</string>
     <string name="no_pass_window" translatable="false">暂无过境</string>
     <string name="no_pass_hint" translatable="false">预测窗口内无过境</string>
+    <string name="pass_ended_updating" translatable="false">过境结束，正在更新下一次…</string>
     <string name="transceiver_count" translatable="false">📻 %1$d/%2$d</string>
     <string name="transceiver_unnamed" translatable="false">未命名转发器</string>
     <string name="transceiver_active" translatable="false">活跃</string>

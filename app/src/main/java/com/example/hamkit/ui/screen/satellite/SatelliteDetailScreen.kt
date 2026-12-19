@@ -84,6 +84,7 @@ fun SatelliteDetailScreen(catalogNumber: Int, onBack: () -> Unit = {}) {
 fun SatelliteDetailMiuix(catalogNumber: Int, onBack: () -> Unit = {}) {
     val navigator = LocalNavigator.current
     val mainViewModel = LocalMainViewModel.current
+    rememberSatellitePassLiveUpdates()
     val locationState by mainViewModel.locationState
     val radioMap by mainViewModel.radioMap
     val session = rememberSatelliteLiveSession(catalogNumber)
