@@ -729,6 +729,8 @@ private fun SatelliteItemMaterial(
                 }
             )
             .clickable(onClick = onSatelliteClick),
+        // 卡片圆角必须与背景容器/边框一致，否则会被 Card 自身默认圆角裁掉边框四角
+        shape = RoundedCornerShape(Radii.Control),
         colors = CardDefaults.cardColors(
             containerColor = cardContainerColor.copy(alpha = LocalCardAlpha.current),
             contentColor = cardContentColor

@@ -722,6 +722,8 @@ private fun SatelliteManagementItem(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onSatelliteClick),
+        // 卡片圆角必须与背景容器/边框一致，否则 Card 按自身更大圆角裁剪会切掉边框四角
+        cornerRadius = Radii.Control,
         colors = CardDefaults.defaultColors(
             color = cardContainerColor.copy(alpha = LocalCardAlpha.current),
             contentColor = cardContentColor
