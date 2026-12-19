@@ -56,6 +56,24 @@ fun satellitePassClockState(
 }
 
 /**
+ * 在境进度：入境（AOS）时为 1f，随时间线性减少，出境（LOS）时归零。
+ *
+ * 只用于「在境」背景填充：即将入境、已结束或无过境都返回 0f。
+ * 与 [satellitePassClockState] 使用同一套时间口径。
+ */
+fun satellitePassProgress(pass: SatelliteInfo?, nowMillis: Long): Float {
+    if (pass == null) return 0f
+    val aosMillis = pass.aosTime.toEpochMilli()
+    val losMillis = pass.losTime.toEpochMilli()
+    // 零长度/倒置时间视为无有效过境，避免除零
+    if (losMillis <= aosMillis) return 0f
+    if (nowMillis < aosMillis || nowMillis >= losMillis) return 0f
+    return ((losMillis - nowMillis).toDouble() / (losMillis - aosMillis).toDouble())
+        .toFloat()
+        .coerceIn(0f, 1f)
+}
+
+/**
  * 倒计时格式：不足 1 小时显示 `m:ss`，满 1 小时显示 `h:mm:ss`。
  * 列表行与详情页共用，保证同一剩余时间的显示口径一致。
  */

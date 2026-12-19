@@ -110,4 +110,37 @@ class SatellitePassClockTest {
         )
         assertEquals("", formatPassCountdown(null, null, before.toEpochMilli()))
     }
+
+    @Test
+    fun `pass progress is full at AOS and drains to zero at LOS`() {
+        val aos = 100_000L
+        val los = 200_000L
+        val item = pass(Instant.ofEpochMilli(aos), Instant.ofEpochMilli(los))
+
+        assertEquals(0f, satellitePassProgress(item, aos - 1L), 0f)
+        assertEquals("入境瞬间满格", 1f, satellitePassProgress(item, aos), 0f)
+        assertEquals("中点剩余一半", 0.5f, satellitePassProgress(item, aos + 50_000L), 1e-4f)
+        assertEquals("剩余四分之一", 0.25f, satellitePassProgress(item, aos + 75_000L), 1e-4f)
+        assertEquals("出境瞬间归零", 0f, satellitePassProgress(item, los), 0f)
+        assertEquals("出境之后保持为零", 0f, satellitePassProgress(item, los + 1_000L), 0f)
+        assertEquals("无过境时为零", 0f, satellitePassProgress(null, aos), 0f)
+    }
+
+    @Test
+    fun `pass progress rejects zero-length or inverted interval`() {
+        val at = Instant.parse("2026-08-09T10:00:00Z")
+        assertEquals(
+            0f,
+            satellitePassProgress(pass(at, at), at.toEpochMilli()),
+            0f,
+        )
+        assertEquals(
+            0f,
+            satellitePassProgress(
+                pass(aos = Instant.parse("2026-08-09T10:10:00Z"), los = at),
+                at.toEpochMilli(),
+            ),
+            0f,
+        )
+    }
 }
