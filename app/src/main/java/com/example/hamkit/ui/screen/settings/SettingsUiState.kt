@@ -67,6 +67,8 @@ data class SettingsScreenActions(
     // 业务相关回调
     val onUpdateReminderSettings: (ReminderSettings) -> Unit = {},
     val onOpenReminderList: () -> Unit = {},
+    /** 打开权限页（后台提醒相关的通知/精确闹钟/电池优化配置） */
+    val onOpenPermissions: () -> Unit = {},
     /** 打开实验性功能页（手环、超级岛与测试入口集中地） */
     val onOpenLab: () -> Unit = {},
     /** 发一条测试提醒到手环，验证整条链路 */

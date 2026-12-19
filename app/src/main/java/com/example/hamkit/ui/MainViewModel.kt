@@ -678,7 +678,8 @@ class MainViewModel : ViewModel() {
             aosAzimuth = sat.aosAzimuth,
             losAzimuth = sat.losAzimuth,
             modes = sat.modes,
-            enabled = true
+            enabled = true,
+            maxElevationTimeMillis = sat.maxElevationTime?.toEpochMilli() ?: 0L
         )
         reminderStore.upsertItem(item)
         reminderScheduler.schedule(item, settings)

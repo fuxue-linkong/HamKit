@@ -8,7 +8,6 @@ import com.example.hamkit.data.satellite.FavoriteSatellitesStore
 import com.example.hamkit.data.satellite.SatelliteCacheStore
 import com.example.hamkit.data.satellite.SatelliteCategoryStore
 import com.example.hamkit.data.satellite.SatelliteDataSource
-import com.example.hamkit.data.satellite.SatellitePredictor
 import kotlinx.coroutines.CancellationException
 import java.time.Duration
 import java.time.Instant
@@ -19,7 +18,7 @@ import java.time.Instant
  * 职责（完整后台预测链路）：
  * 1. 从 [SettingsStore] 读取用户最后已知位置（由 MainViewModel 在前台定位时持久化）
  * 2. 从 [SatelliteCacheStore] 读取 TLE 缓存；若缓存超过 24 小时则重新下载
- * 3. 用 [SatellitePredictor] 预测未来 48 小时的卫星过境
+ * 3. 用 [ReminderNextPassPlanner] 为开启提醒的卫星计算下一次过境（未来 7 天，尊重白天模式）
  * 4. 过滤出已开启提醒的卫星（[SatelliteCategoryStore] 中的卫星级提醒开关，
  *    必要时先就地完成历史「收藏」迁移），更新 [ReminderStore] 中的提醒项
  * 5. 用 [ReminderScheduler] 重新注册所有 AlarmManager 闹钟
@@ -80,51 +79,38 @@ class ReminderRefreshWorker(
                 cached.tles
             }
 
-            // 预测未来 48 小时的卫星过境
-            val predictor = SatellitePredictor()
-            val satellites = predictor.predictUpcomingPasses(
-                sourcedTles = tles,
-                latitude = latitude,
-                longitude = longitude,
-                hoursAhead = 48
-            )
-
-            // 过滤出已开启提醒的卫星的未来过境（AOS 在未来）。
+            // 只对已开启提醒的卫星调用共享规划器（与 Receiver 接力同一套规则：
+            // 跳过在境本次、尊重仅白天提醒、搜索未来 7 天）。
             // 判定依据是卫星级提醒开关，与分类归属无关。
             // 这里与 MainViewModel 共用 loadConfigWithLegacyMigration：
             // 若历史「收藏」迁移尚未执行（例如升级后用户还没打开过应用），
             // 本 Worker 会就地完成迁移，避免因提醒开关为空而漏更新提醒。
-            // 预测器对在境卫星返回“本次过境”（AOS 已过去），下面的 AOS>now
-            // 会跳过本次；待本次结束后的下一次预测再创建下一次过境提醒。
-            // 不要用 !isCurrentlyVisible 过滤，否则会把下一次过境一起丢弃。
             val reminderFlags = categoryStore
                 .loadConfigWithLegacyMigration(FavoriteSatellitesStore(applicationContext).load())
                 .reminderFlags
             val nowMillis = System.currentTimeMillis()
-            val futureReminders = satellites.filter {
-                it.catalogNumber in reminderFlags && it.aosTime.toEpochMilli() > nowMillis
+            val tleByCatalog = tles.associateBy { it.tle.catalogNumber }
+            val nextReminders = reminderFlags.mapNotNull { catalogNumber ->
+                val sourcedTle = tleByCatalog[catalogNumber] ?: return@mapNotNull null
+                ReminderNextPassPlanner.nextReminder(
+                    sourcedTle = sourcedTle,
+                    latitude = latitude,
+                    longitude = longitude,
+                    afterMillis = nowMillis,
+                    settings = settings,
+                    name = sourcedTle.tle.name,
+                    enabled = true,
+                    searchHours = ReminderNextPassPlanner.DEFAULT_SEARCH_HOURS,
+                )
             }
 
-            if (futureReminders.isNotEmpty()) {
-                // 更新提醒项
+            if (nextReminders.isNotEmpty()) {
+                // 更新提醒项：保留用户原有的单星 enabled 状态
                 val updatedItems = reminderStore.loadItems().toMutableList()
-                futureReminders.forEach { sat ->
-                    val item = ReminderItem(
-                        catalogNumber = sat.catalogNumber,
-                        name = sat.name,
-                        aosTimeMillis = sat.aosTime.toEpochMilli(),
-                        losTimeMillis = sat.losTime.toEpochMilli(),
-                        maxElevation = sat.maxElevation,
-                        aosAzimuth = sat.aosAzimuth,
-                        losAzimuth = sat.losAzimuth,
-                        modes = sat.modes,
-                        enabled = true
-                    )
-                    val idx = updatedItems.indexOfFirst { it.catalogNumber == sat.catalogNumber }
+                nextReminders.forEach { item ->
+                    val idx = updatedItems.indexOfFirst { it.catalogNumber == item.catalogNumber }
                     if (idx >= 0) {
-                        // 保留原 enabled 状态，仅更新过境信息
-                        val merged = item.copy(enabled = updatedItems[idx].enabled)
-                        updatedItems[idx] = merged
+                        updatedItems[idx] = item.copy(enabled = updatedItems[idx].enabled)
                     } else {
                         updatedItems.add(item)
                     }

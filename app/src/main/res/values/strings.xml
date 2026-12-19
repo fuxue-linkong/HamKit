@@ -273,6 +273,8 @@
     <!-- 日程提醒设置 -->
     <string name="reminder_section_title" translatable="false">日程提醒</string>
     <string name="reminder_section_desc" translatable="false">在卫星管理页为卫星开启「过境提醒」后，将在 AOS 前推送通知</string>
+    <string name="reminder_background_title" translatable="false">后台接收提醒</string>
+    <string name="reminder_background_summary" translatable="false">配置通知、精确闹钟、电池白名单与自启动，应用不在后台也能收到卫星过境提醒</string>
     <string name="reminder_master_switch" translatable="false">启用日程提醒</string>
     <string name="reminder_lead_time" translatable="false">提前提醒时间</string>
     <string name="reminder_lead_minutes_format" translatable="false">%1$d 分钟</string>

@@ -12,6 +12,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.BatteryFull
 import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.ContactPage
 import androidx.compose.material.icons.filled.Download
@@ -219,6 +220,18 @@ fun SettingPagerMaterial(
                                 actions.onUpdateReminderSettings(
                                     businessState.reminderSettings.copy(vibrationEnabled = enabled)
                                 )
+                            }
+                        )
+                    }
+                    add {
+                        // 后台送达可靠性引导：通知权限/精确闹钟/电池白名单集中配置在权限页
+                        SegmentedListItem(
+                            onClick = actions.onOpenPermissions,
+                            headlineContent = { Text(stringResource(id = R.string.reminder_background_title)) },
+                            supportingContent = { Text(stringResource(id = R.string.reminder_background_summary)) },
+                            leadingContent = { Icon(Icons.Filled.BatteryFull, null) },
+                            trailingContent = {
+                                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null)
                             }
                         )
                     }

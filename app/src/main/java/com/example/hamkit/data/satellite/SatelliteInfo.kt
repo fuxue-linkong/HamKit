@@ -16,6 +16,8 @@ data class SatelliteInfo(
     val maxElevation: Double,
     val aosAzimuth: Int,
     val losAzimuth: Int,
+    /** TCA（最大仰角）时刻；预测失败或 GEO 特判路径为 null */
+    val maxElevationTime: Instant? = null,
     /** 当前是否正在境内（仰角 > 0） */
     val isCurrentlyVisible: Boolean = false,
     /** 数据来源标签：CT / SNOGS / ALL */

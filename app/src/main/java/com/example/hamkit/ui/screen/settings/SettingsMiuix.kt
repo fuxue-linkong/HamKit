@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.BatteryFull
 import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.Science
 import androidx.compose.material.icons.rounded.ContactPage
@@ -247,6 +248,20 @@ fun SettingPagerMiuix(
                                     businessState.reminderSettings.copy(vibrationEnabled = enabled)
                                 )
                             }
+                        )
+                        // 后台送达可靠性引导：通知权限/精确闹钟/电池白名单集中在权限页配置
+                        ArrowPreference(
+                            title = stringResource(id = R.string.reminder_background_title),
+                            summary = stringResource(id = R.string.reminder_background_summary),
+                            startAction = {
+                                Icon(
+                                    Icons.Rounded.BatteryFull,
+                                    modifier = Modifier.padding(end = 6.dp),
+                                    contentDescription = stringResource(id = R.string.reminder_background_title),
+                                    tint = colorScheme.onBackground
+                                )
+                            },
+                            onClick = actions.onOpenPermissions
                         )
                         ArrowPreference(
                             title = stringResource(id = R.string.reminder_view_list),

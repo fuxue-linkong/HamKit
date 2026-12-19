@@ -63,5 +63,10 @@ data class ReminderItem(
     /** 工作模式列表（FM/SSTV 等），空列表表示未知 */
     val modes: List<String>,
     /** 当前是否启用提醒。用户可在提醒列表页单独关闭。 */
-    val enabled: Boolean = true
+    val enabled: Boolean = true,
+    /**
+     * TCA（最大仰角/过境最近点）时刻（UTC 毫秒）。
+     * 0 表示旧版本数据未记录——实时通知的进度条将不绘制 TCA 打点。
+     */
+    val maxElevationTimeMillis: Long = 0L
 )

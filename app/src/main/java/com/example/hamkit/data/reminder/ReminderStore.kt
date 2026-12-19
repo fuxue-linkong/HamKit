@@ -68,7 +68,9 @@ class ReminderStore(context: Context) {
                     modes = if (modesArr != null) {
                         (0 until modesArr.length()).map { modesArr.optString(it) }
                     } else emptyList(),
-                    enabled = obj.optBoolean(KEY_ITEM_ENABLED, true)
+                    enabled = obj.optBoolean(KEY_ITEM_ENABLED, true),
+                    // 旧版本无此字段：默认 0 表示 TCA 时刻未知，实时通知不绘制打点
+                    maxElevationTimeMillis = obj.optLong(KEY_ITEM_TCA, 0L)
                 )
             }.sortedBy { it.aosTimeMillis }
         } catch (_: Exception) {
@@ -92,6 +94,7 @@ class ReminderStore(context: Context) {
             obj.put(KEY_ITEM_AOS_AZ, item.aosAzimuth)
             obj.put(KEY_ITEM_LOS_AZ, item.losAzimuth)
             obj.put(KEY_ITEM_ENABLED, item.enabled)
+            obj.put(KEY_ITEM_TCA, item.maxElevationTimeMillis)
             val modesArr = JSONArray()
             item.modes.forEach { modesArr.put(it) }
             obj.put(KEY_ITEM_MODES, modesArr)
@@ -152,6 +155,8 @@ class ReminderStore(context: Context) {
         private const val KEY_ITEM_LOS_AZ = "los_az"
         private const val KEY_ITEM_MODES = "modes"
         private const val KEY_ITEM_ENABLED = "enabled"
+        /** TCA（最大仰角）时刻，0=旧数据未知 */
+        private const val KEY_ITEM_TCA = "max_el_time"
 
         /**
          * 提醒项读改写的进程级互斥锁（参照 SatelliteCategoryStore.CONFIG_LOCK 模式）。

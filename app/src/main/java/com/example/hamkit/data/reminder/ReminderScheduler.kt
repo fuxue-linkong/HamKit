@@ -9,20 +9,23 @@ import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.NetworkType
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
-import java.time.Instant
-import java.time.ZoneId
+import com.example.hamkit.ui.MainActivity
 import java.util.concurrent.TimeUnit
+
+/** 提醒通道：手机通知（AOS - 提前量）与手环提醒（AOS - 60s）。 */
+enum class ReminderChannel { PHONE, WEARABLE }
 
 /**
  * 提醒调度器：负责将每条 [ReminderItem] 注册到 [AlarmManager]。
  *
  * 调度策略：
- * - AlarmManager.setExactAndAllowWhileIdle 在 AOS 前 [ReminderSettings.leadMinutes] 分钟触发
- *   该 API 在 Doze 模式下仍会唤醒，保证精确提醒。
- * - WorkManager 周期任务（每日一次）负责重新预测过境并刷新闹钟，
- *   因为 TLE 数据每天漂移会导致过境时间变化。
- *
- * 注意：调度的时间是 AOS - leadMinutes。若该时间已过去则不调度。
+ * - 手机通知在 AOS 前 [ReminderSettings.leadMinutes] 分钟触发。有精确闹钟权限时用
+ *   `setAlarmClock`（系统闹钟级调度，Doze 下保证准时，且通知应用无后台时仍被拉起），
+ *   未授权时回退到 `setAndAllowWhileIdle`。
+ * - 手环提醒在 AOS 前 60 秒触发，使用 `setExactAndAllowWhileIdle`（不用 setAlarmClock，
+ *   避免抢占系统「下一个闹钟」的展示）。
+ * - 每次提醒触发后由 [ReminderReceiver] 接力排下一次过境（不依赖 Worker）；
+ *   WorkManager 周期任务（每日一次）仍负责刷新 TLE 并兜底重排。
  */
 class ReminderScheduler(private val context: Context) {
 
@@ -52,6 +55,37 @@ class ReminderScheduler(private val context: Context) {
     }
 
     /**
+     * 只为指定通道排期。
+     *
+     * 供 [ReminderReceiver] 接力使用：手机通道在 AOS-提前量 触发时，手环的本次闹钟
+     * （AOS-60s）可能还在未来，若同时重排手环会被下一次过境覆盖掉，因此必须按触发通道
+     * 各自接力、互不干扰。
+     */
+    fun scheduleForChannel(
+        item: ReminderItem,
+        settings: ReminderSettings,
+        channel: ReminderChannel,
+    ): Boolean {
+        if (!settings.enabled || !item.enabled) {
+            cancelForChannel(item.catalogNumber, channel)
+            return false
+        }
+        val now = System.currentTimeMillis()
+        return when (channel) {
+            ReminderChannel.PHONE -> schedulePhone(item, settings, now)
+            ReminderChannel.WEARABLE -> scheduleWearable(item, settings, now)
+        }
+    }
+
+    /** 取消指定通道的闹钟。 */
+    fun cancelForChannel(catalogNumber: Int, channel: ReminderChannel) {
+        when (channel) {
+            ReminderChannel.PHONE -> cancelPhone(catalogNumber)
+            ReminderChannel.WEARABLE -> cancelWearable(catalogNumber)
+        }
+    }
+
+    /**
      * 算实际该在什么时候响。
      *
      * - 目标时刻在未来 → 就用它
@@ -65,15 +99,6 @@ class ReminderScheduler(private val context: Context) {
         return null
     }
 
-    /** 仅白天提醒：按目标触发时刻所在小时判断（对补发场景同样成立） */
-    private fun isWithinDaytimeWindow(settings: ReminderSettings, triggerAtMillis: Long): Boolean {
-        if (settings.repeatMode != RepeatMode.DAYTIME_ONLY) return true
-        val hour = Instant.ofEpochMilli(triggerAtMillis)
-            .atZone(ZoneId.systemDefault())
-            .hour
-        return hour in 6..21
-    }
-
     /** 手机通知闹钟（AOS - leadMinutes） */
     private fun schedulePhone(item: ReminderItem, settings: ReminderSettings, now: Long): Boolean {
         // leadMinutes 钳制在 [0, 1440]，防止 SharedPreferences 异常值导致乘法溢出
@@ -81,7 +106,7 @@ class ReminderScheduler(private val context: Context) {
         val triggerAtMillis = item.aosTimeMillis - leadMinutesSafe * 60L * 1000L
 
         // 仅白天提醒：检查触发时间的小时是否在 6-22 之间
-        if (!isWithinDaytimeWindow(settings, triggerAtMillis)) {
+        if (!isWithinDaytimeWindow(triggerAtMillis, settings)) {
             cancelPhone(item.catalogNumber)
             return false
         }
@@ -98,12 +123,58 @@ class ReminderScheduler(private val context: Context) {
             createReceiverIntent(item, ReminderReceiver.CHANNEL_PHONE),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
-        setAlarm(alarmAt, pendingIntent)
+        setPhoneAlarm(alarmAt, item.catalogNumber, pendingIntent)
         return true
     }
 
     /**
-     * 注册一个精确闹钟，并在无精确闹钟权限时回退到非精确闹钟。
+     * 注册手机通知闹钟：有精确闹钟权限时用系统闹钟级 API `setAlarmClock`。
+     *
+     * setAlarmClock 在 Doze / App Standby 下仍保证准时触发，并发广播时会把
+     * 应用从后台白名单中对齐，是「应用无后台也要送达」的关键；副作用是系统会在
+     * 状态栏/锁屏展示「下一个闹钟」图标（showIntent 点击进入应用）。
+     * 未授权或 OEM 抛出 SecurityException 时回退到非精确闹钟，避免调度被静默丢弃。
+     *
+     * @param catalogNumber 用于生成独立的 showIntent 请求码
+     */
+    private fun setPhoneAlarm(
+        triggerAtMillis: Long,
+        catalogNumber: Int,
+        operation: PendingIntent,
+    ) {
+        if (hasExactAlarmCapability()) {
+            try {
+                alarmManager.setAlarmClock(
+                    AlarmManager.AlarmClockInfo(triggerAtMillis, showIntent(catalogNumber)),
+                    operation
+                )
+                return
+            } catch (_: SecurityException) {
+                // 权限状态在检查后变化或极少数 OEM 实现异常：落到下面的非精确回退
+            }
+        }
+        alarmManager.setAndAllowWhileIdle(
+            AlarmManager.RTC_WAKEUP,
+            triggerAtMillis,
+            operation
+        )
+    }
+
+    /** setAlarmClock 的 showIntent：点击系统「下一个闹钟」图标时打开主界面 */
+    private fun showIntent(catalogNumber: Int): PendingIntent {
+        val intent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        }
+        return PendingIntent.getActivity(
+            context,
+            SHOW_REQUEST_BASE + catalogNumber,
+            intent,
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
+    }
+
+    /**
+     * 注册手环通道闹钟（setExactAndAllowWhileIdle），无精确闹钟权限时回退到非精确闹钟。
      *
      * Android 12+ 要求 SCHEDULE_EXACT_ALARM 或 USE_EXACT_ALARM 权限；
      * Android 14+ 新装 App 默认不授予，需先检查 canScheduleExactAlarms。
@@ -150,7 +221,7 @@ class ReminderScheduler(private val context: Context) {
         val triggerAtMillis = item.aosTimeMillis - WEARABLE_LEAD_MS
 
         // 手环用自己的触发时刻（AOS-60s）判断白天/夜间，不沿用手机通知的提前量
-        if (!isWithinDaytimeWindow(settings, triggerAtMillis)) {
+        if (!isWithinDaytimeWindow(triggerAtMillis, settings)) {
             cancelWearable(item.catalogNumber)
             return false
         }
@@ -332,5 +403,11 @@ class ReminderScheduler(private val context: Context) {
          * 否则 PendingIntent 会被系统判定为同一个而互相覆盖。
          */
         private const val WEARABLE_REQUEST_OFFSET = 200_000
+
+        /**
+         * setAlarmClock 的 showIntent 请求码基线。
+         * 避开手机通知（catalogNumber）、手环（+200000）与 SSTV 动作（+100000）的区间。
+         */
+        private const val SHOW_REQUEST_BASE = 500_000
     }
 }

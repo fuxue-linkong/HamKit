@@ -4,6 +4,8 @@ import android.app.AlarmManager
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -30,6 +32,8 @@ class ReminderSchedulerTest {
     fun setUp() {
         context = ApplicationProvider.getApplicationContext()
         ShadowAlarmManager.reset()
+        // 默认按“已授予精确闹钟权限”运行，验证 setAlarmClock 路径
+        ShadowAlarmManager.setCanScheduleExactAlarms(true)
         scheduler = ReminderScheduler(context)
     }
 
@@ -51,6 +55,11 @@ class ReminderSchedulerTest {
     private fun scheduledTriggers(): List<Long> {
         val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
         return Shadows.shadowOf(alarmManager).scheduledAlarms.map { it.triggerAtMs }
+    }
+
+    private fun scheduledAlarms(): List<ShadowAlarmManager.ScheduledAlarm> {
+        val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        return Shadows.shadowOf(alarmManager).scheduledAlarms
     }
 
     @Test
@@ -97,5 +106,67 @@ class ReminderSchedulerTest {
             "两条都应在 1 秒后立即触发，实际 $triggers",
             triggers.all { it in now..(now + 3_000L) }
         )
+    }
+
+    @Test
+    fun `phone channel uses system alarm clock api when exact permission is granted`() {
+        scheduler.scheduleForChannel(
+            item(30 * 60_000L),
+            ReminderSettings(leadMinutes = 10, wearableEnabled = false),
+            ReminderChannel.PHONE,
+        )
+
+        val alarms = scheduledAlarms()
+        assertEquals("手机通道应只注册一个闹钟", 1, alarms.size)
+        assertNotNull(
+            "有精确闹钟权限时手机通道必须走 setAlarmClock（无后台/Doze 下更可靠）",
+            alarms.single().alarmClockInfo,
+        )
+    }
+
+    @Test
+    fun `phone channel falls back to inexact alarm without exact permission`() {
+        ShadowAlarmManager.setCanScheduleExactAlarms(false)
+
+        scheduler.scheduleForChannel(
+            item(30 * 60_000L),
+            ReminderSettings(leadMinutes = 10, wearableEnabled = false),
+            ReminderChannel.PHONE,
+        )
+
+        val alarms = scheduledAlarms()
+        assertEquals("无精确权限时仍应注册一个兜底闹钟", 1, alarms.size)
+        assertNull("无精确权限时不能注册 setAlarmClock", alarms.single().alarmClockInfo)
+    }
+
+    @Test
+    fun `wearable channel never uses alarm clock api`() {
+        scheduler.scheduleForChannel(
+            item(30 * 60_000L),
+            ReminderSettings(leadMinutes = 10, wearableEnabled = true),
+            ReminderChannel.WEARABLE,
+        )
+
+        val alarms = scheduledAlarms()
+        assertEquals("手环通道应只注册一个闹钟", 1, alarms.size)
+        assertNull(
+            "手环闹钟不应占用系统「下一个闹钟」展示",
+            alarms.single().alarmClockInfo,
+        )
+    }
+
+    @Test
+    fun `cancel one channel keeps the other channel alarm`() {
+        scheduler.schedule(
+            item(30 * 60_000L),
+            ReminderSettings(leadMinutes = 10, wearableEnabled = true),
+        )
+        assertEquals("手机与手环各一个闹钟", 2, scheduledAlarms().size)
+
+        scheduler.cancelForChannel(25544, ReminderChannel.PHONE)
+
+        val remaining = scheduledAlarms()
+        assertEquals("取消手机通道后只剩手环闹钟", 1, remaining.size)
+        assertNull("剩下的应该是手环闹钟（非 setAlarmClock）", remaining.single().alarmClockInfo)
     }
 }

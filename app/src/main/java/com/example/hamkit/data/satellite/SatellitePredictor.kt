@@ -259,7 +259,8 @@ class SatellitePredictor {
                 isCurrentlyVisible = isCurrentlyVisible,
                 source = sourcedTle.source,
                 status = sourcedTle.status,
-                isDaylightPass = isDaylightPass
+                isDaylightPass = isDaylightPass,
+                maxElevationTime = if (pass.maxElMs > 0) Instant.ofEpochMilli(pass.maxElMs) else null
             )
         } catch (_: IllegalArgumentException) {
             // TLE 或地面站参数异常，跳过
@@ -308,6 +309,7 @@ class SatellitePredictor {
                 maxElevation = maxElInfo.first,
                 aosAzimuth = azimuthAt(propagator, effectiveAosMs),
                 losAzimuth = azimuthAt(propagator, losMs),
+                maxElMs = maxElInfo.second,
             )
         }
 
@@ -332,7 +334,8 @@ class SatellitePredictor {
                     losMs = losMs,
                     maxElevation = maxElValue,
                     aosAzimuth = azimuthAt(propagator, aosMs),
-                    losAzimuth = azimuthAt(propagator, losMs)
+                    losAzimuth = azimuthAt(propagator, losMs),
+                    maxElMs = maxElMs
                 )
             }
             previousEl = el
@@ -380,7 +383,7 @@ class SatellitePredictor {
         propagator: SatellitePropagator,
         aosMs: Long,
         losMs: Long,
-    ): Pair<Double, Int> {
+    ): Pair<Double, Long> {
         val stepMs = 60L * 1000L
         var bestEl = Double.NEGATIVE_INFINITY
         var bestMs = aosMs
@@ -393,8 +396,8 @@ class SatellitePredictor {
             }
             t += stepMs
         }
-        val pos = propagator.getPosition(bestMs)
-        return bestEl to (pos?.let { Math.toDegrees(it.azimuthRad).toInt() } ?: 0)
+        // 返回 (最大仰角, 最大仰角时刻)，供 TCA 打点使用
+        return bestEl to bestMs
     }
 
     /**
@@ -497,6 +500,8 @@ class SatellitePredictor {
         val losMs: Long,
         val maxElevation: Double,
         val aosAzimuth: Int,
-        val losAzimuth: Int
+        val losAzimuth: Int,
+        /** TCA（最大仰角）时刻；在境回溯路径上由 scanMaxElevation 采样给出 */
+        val maxElMs: Long = 0L
     )
 }
