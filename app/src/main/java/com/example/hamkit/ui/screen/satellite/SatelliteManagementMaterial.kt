@@ -1,5 +1,12 @@
 package com.example.hamkit.ui.screen.satellite
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -30,7 +37,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Category
-import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.Notifications
@@ -64,6 +70,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.res.stringResource
@@ -807,10 +814,16 @@ private fun SatelliteItemMaterial(
                     }
                     // 转发器/时间线展开按钮（卡片点击已改为进入详情页）
                     IconButton(onClick = { expanded = !expanded }, modifier = Modifier.size(48.dp)) {
+                        // 箭头随展开状态平滑旋转 180°，不再在上下两个图标之间瞬切
+                        val chevronRotation by animateFloatAsState(
+                            targetValue = if (expanded) 180f else 0f,
+                            animationSpec = tween(220),
+                            label = "satelliteExpandChevron",
+                        )
                         Icon(
-                            imageVector = if (expanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                            imageVector = Icons.Filled.ExpandMore,
                             contentDescription = null,
-                            modifier = Modifier.size(18.dp),
+                            modifier = Modifier.size(18.dp).rotate(chevronRotation),
                             tint = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
@@ -852,14 +865,21 @@ private fun SatelliteItemMaterial(
             }
 
             // 展开区：转发器列表 + BJT 分段状态时间线
-            if (expanded) {
-                if (satellite.radios.isNotEmpty()) {
-                    Spacer(Modifier.height(10.dp))
-                    TransceiverListM(satellite.radios)
-                }
-                if (statusSegments != null) {
-                    Spacer(Modifier.height(10.dp))
-                    SatelliteStatusSegmentsM(statusSegments)
+            // 用高度伸缩 + 淡入淡出过渡，避免内容瞬间出现/消失导致卡片高度跳变
+            AnimatedVisibility(
+                visible = expanded,
+                enter = expandVertically(animationSpec = tween(220)) + fadeIn(tween(180)),
+                exit = shrinkVertically(animationSpec = tween(180)) + fadeOut(tween(120)),
+            ) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    if (satellite.radios.isNotEmpty()) {
+                        Spacer(Modifier.height(10.dp))
+                        TransceiverListM(satellite.radios)
+                    }
+                    if (statusSegments != null) {
+                        Spacer(Modifier.height(10.dp))
+                        SatelliteStatusSegmentsM(statusSegments)
+                    }
                 }
             }
 
