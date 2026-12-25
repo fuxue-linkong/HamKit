@@ -25,6 +25,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LargeFlexibleTopAppBar
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -198,17 +199,23 @@ private fun HomeHeaderMaterial(
                 }
                 val secondaryColor = if (hasBackground) whiteTextSecondary else MaterialTheme.colorScheme.onSurfaceVariant
 
+                // 等宽数字：避免不同字宽导致时间数字间隔不齐
+                val clockStyle = LocalTextStyle.current.copy(
+                    fontFeatureSettings = CLOCK_TABULAR_FIGURES
+                )
                 // 本地时间
                 Text(
                     text = localTime,
                     fontSize = LOCAL_TIME_FONT_SIZE.sp,
-                    color = timeColor
+                    color = timeColor,
+                    style = clockStyle
                 )
                 // UTC 时间
                 Text(
                     text = "$utcTime UTC",
                     fontSize = UTC_TIME_FONT_SIZE.sp,
                     color = secondaryColor,
+                    style = clockStyle,
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(top = 2.dp)

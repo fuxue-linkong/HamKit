@@ -48,6 +48,12 @@ internal const val LOCAL_TIME_FONT_SIZE = 44
 internal const val UTC_TIME_FONT_SIZE = 26
 /** 天气温度字号（sp）。原为 26，与 UTC 时间字号调换后固定为 17.6（44×0.4） */
 internal const val WEATHER_TEMP_FONT_SIZE = 17.6f
+/**
+ * 时钟数字启用等宽字形（OpenType `tnum`）。
+ * 默认比例数字中 "1" 比其他数字窄，会使 "01:15:42" 的数字间隔忽宽忽窄，
+ * 开启后每个数字占宽一致，时间跳秒时整行也不会左右抖动。
+ */
+internal const val CLOCK_TABULAR_FIGURES = "tnum"
 /** 每日一言水平滚动速度（px/秒） */
 internal const val QUOTE_SCROLL_SPEED_PX_PER_SEC = 12f
 /** 每日一言滚到端点后暂停时长（毫秒） */

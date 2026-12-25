@@ -224,17 +224,23 @@ private fun HomeHeaderMiuix(
                 val timeColor = if (hasBackground) whiteText else (if (state.weather != null) colorScheme.primary else colorScheme.outline)
                 val secondaryColor = if (hasBackground) whiteTextSecondary else colorScheme.onSurfaceVariantSummary
 
+                // 等宽数字：避免不同字宽导致时间数字间隔不齐
+                val clockStyle = MiuixTheme.textStyles.main.copy(
+                    fontFeatureSettings = CLOCK_TABULAR_FIGURES
+                )
                 // 本地时间
                 Text(
                     text = localTime,
                     fontSize = LOCAL_TIME_FONT_SIZE.sp,
-                    color = timeColor
+                    color = timeColor,
+                    style = clockStyle
                 )
                 // UTC 时间
                 Text(
                     text = "$utcTime UTC",
                     fontSize = UTC_TIME_FONT_SIZE.sp,
                     color = secondaryColor,
+                    style = clockStyle,
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(top = 2.dp)
