@@ -2,6 +2,7 @@
 <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
     <!-- 纯色背景层：随主题色定义在 colors.xml -->
     <background android:drawable="@color/ic_launcher_background"/>
-    <!-- 前景层：角色图形，按 108dp 画布 + 66dp 安全区在各 mipmap-* 中分密度提供 -->
+    <!-- 前景层：角色按 108dp 画布 2/3 居中（对应 72dp 可见区），
+         四周用边缘像素延展填满画布，避免与纯色背景层之间出现白色方块接缝 -->
     <foreground android:drawable="@mipmap/ic_launcher_foreground"/>
 </adaptive-icon>
