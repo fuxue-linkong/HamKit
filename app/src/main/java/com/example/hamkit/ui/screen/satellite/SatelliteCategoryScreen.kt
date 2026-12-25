@@ -5,8 +5,9 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -19,11 +20,12 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CheckboxDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -50,9 +52,11 @@ import com.example.hamkit.data.satellite.SatelliteCategory
 import com.example.hamkit.ui.LocalMainViewModel
 import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
+import top.yukonga.miuix.kmp.basic.HorizontalDivider as MiuixHorizontalDivider
 import top.yukonga.miuix.kmp.basic.Icon as MiuixIcon
 import top.yukonga.miuix.kmp.basic.IconButton as MiuixIconButton
 import top.yukonga.miuix.kmp.basic.Text as MiuixText
+import top.yukonga.miuix.kmp.basic.TextButton as MiuixTextButton
 import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.overlay.OverlayDialog
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
@@ -97,6 +101,7 @@ fun SatelliteCategoryManagerDialogMiuix(
     OverlayDialog(
         show = show,
         title = stringResource(R.string.satellite_category_manage),
+        summary = stringResource(R.string.satellite_category_manage_hint),
         onDismissRequest = onDismissRequest,
         content = {
             Column(
@@ -107,6 +112,7 @@ fun SatelliteCategoryManagerDialogMiuix(
                     .padding(vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
+                MiuixSectionLabel(stringResource(R.string.satellite_category_create_section))
                 CategoryCreationRow(
                     value = newName,
                     onValueChange = { newName = it },
@@ -123,39 +129,56 @@ fun SatelliteCategoryManagerDialogMiuix(
                         color = colorScheme.onSurfaceVariantSummary,
                         modifier = Modifier.padding(vertical = 12.dp)
                     )
+                } else {
+                    MiuixSectionLabel(
+                        text = stringResource(R.string.satellite_category_existing),
+                        modifier = Modifier.padding(top = 8.dp)
+                    )
+                    config.sortedCategories().forEach { category ->
+                        val count = categoryCounts[category.id] ?: 0
+                        if (editingId == category.id) {
+                            CategoryRenameRow(
+                                value = editingName,
+                                onValueChange = { editingName = it },
+                                onSubmit = {
+                                    mainViewModel.renameSatelliteCategory(category.id, editingName)
+                                    editingId = null
+                                }
+                            )
+                        } else {
+                            MiuixCategoryRow(
+                                category = category,
+                                count = count,
+                                selectedForFilter = category.id in filter.categoryIds,
+                                onToggleFilter = {
+                                    val ids = if (category.id in filter.categoryIds) {
+                                        filter.categoryIds - category.id
+                                    } else {
+                                        filter.categoryIds + category.id
+                                    }
+                                    mainViewModel.updateSatelliteFilter(filter.copy(categoryIds = ids))
+                                },
+                                onRename = {
+                                    editingId = category.id
+                                    editingName = category.name
+                                },
+                                onDelete = { pendingDelete = category }
+                            )
+                        }
+                    }
                 }
 
-                config.sortedCategories().forEach { category ->
-                    val count = categoryCounts[category.id] ?: 0
-                    if (editingId == category.id) {
-                        CategoryRenameRow(
-                            value = editingName,
-                            onValueChange = { editingName = it },
-                            onSubmit = {
-                                mainViewModel.renameSatelliteCategory(category.id, editingName)
-                                editingId = null
-                            }
-                        )
-                    } else {
-                        MiuixCategoryRow(
-                            category = category,
-                            count = count,
-                            selectedForFilter = category.id in filter.categoryIds,
-                            onToggleFilter = {
-                                val ids = if (category.id in filter.categoryIds) {
-                                    filter.categoryIds - category.id
-                                } else {
-                                    filter.categoryIds + category.id
-                                }
-                                mainViewModel.updateSatelliteFilter(filter.copy(categoryIds = ids))
-                            },
-                            onRename = {
-                                editingId = category.id
-                                editingName = category.name
-                            },
-                            onDelete = { pendingDelete = category }
-                        )
-                    }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 8.dp),
+                    horizontalArrangement = Arrangement.End
+                ) {
+                    MiuixTextButton(
+                        text = stringResource(R.string.satellite_category_done),
+                        onClick = onDismissRequest,
+                        colors = ButtonDefaults.textButtonColorsPrimary()
+                    )
                 }
             }
         }
@@ -264,12 +287,16 @@ fun SatelliteCategoryPickerDialogMiuix(
     val satelliteName = mainViewModel.satelliteNameOf(catalogNumber)
     val assigned = config.categoryIdsOf(catalogNumber)
     val reminderEnabled = catalogNumber in config.reminderFlags
+    val categoryCounts = remember(config) {
+        config.categories.associate { it.id to config.satelliteCountOf(it.id) }
+    }
 
     var newName by remember { mutableStateOf("") }
 
     OverlayDialog(
         show = show,
         title = stringResource(R.string.satellite_category_picker_title, satelliteName),
+        summary = stringResource(R.string.satellite_category_picker_hint),
         onDismissRequest = onDismissRequest,
         content = {
             Column(
@@ -288,7 +315,7 @@ fun SatelliteCategoryPickerDialogMiuix(
                     checked = reminderEnabled,
                     onClick = { mainViewModel.toggleSatelliteReminder(catalogNumber) }
                 )
-                Spacer(Modifier.height(8.dp))
+                MiuixHorizontalDivider(color = colorScheme.dividerLine)
 
                 if (config.categories.isEmpty()) {
                     MiuixText(
@@ -297,19 +324,27 @@ fun SatelliteCategoryPickerDialogMiuix(
                         color = colorScheme.onSurfaceVariantSummary,
                         modifier = Modifier.padding(vertical = 12.dp)
                     )
+                } else {
+                    MiuixSectionLabel(stringResource(R.string.satellite_category_existing))
+                    config.sortedCategories().forEach { category ->
+                        MiuixCheckRow(
+                            label = category.name,
+                            supportingText = stringResource(
+                                R.string.satellite_category_satellite_count,
+                                categoryCounts[category.id] ?: 0
+                            ),
+                            checked = category.id in assigned,
+                            onClick = {
+                                mainViewModel.toggleSatelliteCategory(catalogNumber, category.id)
+                            }
+                        )
+                    }
                 }
 
-                config.sortedCategories().forEach { category ->
-                    MiuixCheckRow(
-                        label = category.name,
-                        checked = category.id in assigned,
-                        onClick = {
-                            mainViewModel.toggleSatelliteCategory(catalogNumber, category.id)
-                        }
-                    )
-                }
-
-                Spacer(Modifier.height(8.dp))
+                MiuixSectionLabel(
+                    text = stringResource(R.string.satellite_category_create_section),
+                    modifier = Modifier.padding(top = 8.dp)
+                )
                 CategoryCreationRow(
                     value = newName,
                     onValueChange = { newName = it },
@@ -318,6 +353,18 @@ fun SatelliteCategoryPickerDialogMiuix(
                         newName = ""
                     }
                 )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 8.dp),
+                    horizontalArrangement = Arrangement.End
+                ) {
+                    MiuixTextButton(
+                        text = stringResource(R.string.satellite_category_done),
+                        onClick = onDismissRequest,
+                        colors = ButtonDefaults.textButtonColorsPrimary()
+                    )
+                }
             }
         }
     )
@@ -332,15 +379,23 @@ private fun CategoryCreationRow(
     onSubmit: () -> Unit,
 ) {
     Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(IntrinsicSize.Min),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        Box(modifier = Modifier.weight(1f)) {
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxHeight()
+        ) {
             TextField(
                 value = value,
                 onValueChange = onValueChange,
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .fillMaxHeight(),
                 label = stringResource(R.string.satellite_category_name_hint),
                 singleLine = true
             )
@@ -348,6 +403,7 @@ private fun CategoryCreationRow(
         Button(
             onClick = onSubmit,
             enabled = value.isNotBlank(),
+            modifier = Modifier.fillMaxHeight(),
             colors = ButtonDefaults.buttonColorsPrimary()
         ) {
             MiuixText(stringResource(R.string.satellite_category_new))
@@ -362,21 +418,30 @@ private fun CategoryRenameRow(
     onSubmit: () -> Unit,
 ) {
     Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(IntrinsicSize.Min),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        Box(modifier = Modifier.weight(1f)) {
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxHeight()
+        ) {
             TextField(
                 value = value,
                 onValueChange = onValueChange,
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .fillMaxHeight(),
                 singleLine = true
             )
         }
         Button(
             onClick = onSubmit,
             enabled = value.isNotBlank(),
+            modifier = Modifier.fillMaxHeight(),
             colors = ButtonDefaults.buttonColorsPrimary()
         ) {
             MiuixText(stringResource(R.string.confirm))
@@ -404,11 +469,18 @@ private fun MiuixCategoryRow(
                     Color.Transparent
                 }
             )
-            .clickable(onClick = onToggleFilter)
-            .padding(horizontal = 8.dp, vertical = 12.dp),
+            .toggleable(
+                value = selectedForFilter,
+                role = Role.Checkbox,
+                onValueChange = { onToggleFilter() }
+            )
+            .heightIn(min = 48.dp)
+            .padding(horizontal = 8.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
+        // 筛选选中态：与归类弹窗的勾选框保持一致，行点击仍负责切换
+        MiuixCheckIndicator(checked = selectedForFilter)
         // 名称与数量之间保留 2dp，否则两行文字会贴在一起
         Column(
             modifier = Modifier.weight(1f),
@@ -449,6 +521,7 @@ private fun MiuixCategoryRow(
 @Composable
 private fun MiuixCheckRow(
     label: String,
+    supportingText: String? = null,
     checked: Boolean,
     onClick: () -> Unit,
 ) {
@@ -458,29 +531,70 @@ private fun MiuixCheckRow(
             // heightIn + toggleable：保证 48dp 最小触控区，并向无障碍服务暴露勾选语义
             .heightIn(min = 48.dp)
             .toggleable(value = checked, role = Role.Checkbox, onValueChange = { onClick() })
-            .padding(vertical = 10.dp),
+            .padding(horizontal = 8.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        MiuixText(
-            text = label,
+        Column(
             modifier = Modifier.weight(1f),
-            fontSize = 14.sp,
-            color = colorScheme.onSurface
-        )
-        Box(
-            modifier = Modifier
-                .size(20.dp)
-                .clip(RoundedCornerShape(Radii.Badge))
-                .background(
-                    if (checked) colorScheme.primary
-                    else colorScheme.onSurfaceVariantSummary.copy(alpha = 0.3f)
-                ),
-            contentAlignment = Alignment.Center
+            verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
-            if (checked) {
-                MiuixText(text = "✓", fontSize = 13.sp, color = colorScheme.onPrimary)
+            MiuixText(
+                text = label,
+                fontSize = 15.sp,
+                color = colorScheme.onSurface
+            )
+            if (supportingText != null) {
+                MiuixText(
+                    text = supportingText,
+                    fontSize = 11.sp,
+                    color = colorScheme.onSurfaceVariantSummary
+                )
             }
+        }
+        MiuixCheckIndicator(checked = checked)
+    }
+}
+
+@Composable
+private fun MiuixSectionLabel(
+    text: String,
+    modifier: Modifier = Modifier,
+) {
+    MiuixText(
+        text = text,
+        fontSize = 12.sp,
+        color = colorScheme.onSurfaceVariantSummary,
+        modifier = modifier.padding(vertical = 2.dp)
+    )
+}
+
+/** 非交互勾选指示器：勾选语义由所在行的 toggleable 提供。 */
+@Composable
+private fun MiuixCheckIndicator(
+    checked: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier = modifier
+            .size(20.dp)
+            .clip(RoundedCornerShape(Radii.Badge))
+            .background(
+                if (checked) {
+                    colorScheme.primary
+                } else {
+                    colorScheme.onSurfaceVariantSummary.copy(alpha = 0.3f)
+                }
+            ),
+        contentAlignment = Alignment.Center
+    ) {
+        if (checked) {
+            MiuixIcon(
+                imageVector = Icons.Rounded.Check,
+                contentDescription = null,
+                tint = colorScheme.onPrimary,
+                modifier = Modifier.size(14.dp)
+            )
         }
     }
 }
@@ -535,6 +649,198 @@ private fun MiuixSwitchRow(
 // Material3 皮肤
 // ══════════════════════════════════════════════════════════════════════════
 
+@Composable
+private fun MaterialSectionLabel(
+    text: String,
+    modifier: Modifier = Modifier,
+) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.labelMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = modifier.padding(vertical = 2.dp)
+    )
+}
+
+@Composable
+private fun MaterialHintText(text: String) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.labelMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(bottom = 4.dp)
+    )
+}
+
+@Composable
+private fun MaterialCategoryCreationRow(
+    value: String,
+    onValueChange: (String) -> Unit,
+    onSubmit: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(IntrinsicSize.Min),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        OutlinedTextField(
+            value = value,
+            onValueChange = onValueChange,
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxHeight(),
+            label = { Text(stringResource(R.string.satellite_category_name_hint)) },
+            singleLine = true
+        )
+        TextButton(
+            onClick = onSubmit,
+            enabled = value.isNotBlank(),
+            modifier = Modifier.fillMaxHeight()
+        ) { Text(stringResource(R.string.satellite_category_new)) }
+    }
+}
+
+@Composable
+private fun MaterialCategoryRenameRow(
+    value: String,
+    onValueChange: (String) -> Unit,
+    onSubmit: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(IntrinsicSize.Min),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        OutlinedTextField(
+            value = value,
+            onValueChange = onValueChange,
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxHeight(),
+            singleLine = true
+        )
+        TextButton(
+            onClick = onSubmit,
+            enabled = value.isNotBlank(),
+            modifier = Modifier.fillMaxHeight()
+        ) { Text(stringResource(R.string.confirm)) }
+    }
+}
+
+@Composable
+private fun MaterialCategoryRow(
+    category: SatelliteCategory,
+    count: Int,
+    selectedForFilter: Boolean,
+    onToggleFilter: () -> Unit,
+    onRename: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(Radii.Control))
+            .background(
+                if (selectedForFilter) {
+                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f)
+                } else {
+                    Color.Transparent
+                }
+            )
+            .toggleable(
+                value = selectedForFilter,
+                role = Role.Checkbox,
+                onValueChange = { onToggleFilter() }
+            )
+            .heightIn(min = 48.dp)
+            .padding(horizontal = 8.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        // 勾选语义由整行 toggleable 承担，Checkbox 只作为视觉指示
+        Checkbox(
+            checked = selectedForFilter,
+            onCheckedChange = null
+        )
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            Text(
+                text = category.name,
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Text(
+                text = stringResource(R.string.satellite_category_satellite_count, count),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            IconButton(onClick = onRename) {
+                Icon(
+                    imageVector = Icons.Rounded.Edit,
+                    contentDescription = stringResource(R.string.satellite_category_rename)
+                )
+            }
+            if (!category.isBuiltin) {
+                IconButton(onClick = onDelete) {
+                    Icon(
+                        imageVector = Icons.Rounded.Delete,
+                        contentDescription = stringResource(R.string.satellite_category_delete)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MaterialCategoryCheckRow(
+    label: String,
+    supportingText: String,
+    checked: Boolean,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .toggleable(value = checked, role = Role.Checkbox, onValueChange = { onClick() })
+            .heightIn(min = 48.dp)
+            .padding(horizontal = 8.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Text(
+                text = supportingText,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        Checkbox(
+            checked = checked,
+            onCheckedChange = null
+        )
+    }
+}
+
 /**
  * 分类管理弹窗（Material3 风格）。
  */
@@ -568,26 +874,16 @@ fun SatelliteCategoryManagerDialogMaterial(
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    OutlinedTextField(
-                        value = newName,
-                        onValueChange = { newName = it },
-                        modifier = Modifier.weight(1f),
-                        label = { Text(stringResource(R.string.satellite_category_name_hint)) },
-                        singleLine = true
-                    )
-                    TextButton(
-                        onClick = {
-                            mainViewModel.addSatelliteCategory(newName)
-                            newName = ""
-                        },
-                        enabled = newName.isNotBlank()
-                    ) { Text(stringResource(R.string.satellite_category_new)) }
-                }
+                MaterialHintText(stringResource(R.string.satellite_category_manage_hint))
+                MaterialSectionLabel(stringResource(R.string.satellite_category_create_section))
+                MaterialCategoryCreationRow(
+                    value = newName,
+                    onValueChange = { newName = it },
+                    onSubmit = {
+                        mainViewModel.addSatelliteCategory(newName)
+                        newName = ""
+                    }
+                )
 
                 if (config.categories.isEmpty()) {
                     Text(
@@ -596,96 +892,49 @@ fun SatelliteCategoryManagerDialogMaterial(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(vertical = 12.dp)
                     )
-                }
-
-                config.sortedCategories().forEach { category ->
-                    val selectedForFilter = category.id in filter.categoryIds
-                    val count = categoryCounts[category.id] ?: 0
-                    if (editingId == category.id) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            OutlinedTextField(
+                } else {
+                    MaterialSectionLabel(
+                        text = stringResource(R.string.satellite_category_existing),
+                        modifier = Modifier.padding(top = 8.dp)
+                    )
+                    config.sortedCategories().forEach { category ->
+                        val selectedForFilter = category.id in filter.categoryIds
+                        val count = categoryCounts[category.id] ?: 0
+                        if (editingId == category.id) {
+                            MaterialCategoryRenameRow(
                                 value = editingName,
                                 onValueChange = { editingName = it },
-                                modifier = Modifier.weight(1f),
-                                singleLine = true
-                            )
-                            TextButton(
-                                onClick = {
+                                onSubmit = {
                                     mainViewModel.renameSatelliteCategory(category.id, editingName)
                                     editingId = null
-                                },
-                                enabled = editingName.isNotBlank()
-                            ) { Text(stringResource(R.string.confirm)) }
-                        }
-                    } else {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable {
+                                }
+                            )
+                        } else {
+                            MaterialCategoryRow(
+                                category = category,
+                                count = count,
+                                selectedForFilter = selectedForFilter,
+                                onToggleFilter = {
                                     val ids = if (selectedForFilter) {
                                         filter.categoryIds - category.id
                                     } else {
                                         filter.categoryIds + category.id
                                     }
                                     mainViewModel.updateSatelliteFilter(filter.copy(categoryIds = ids))
-                                }
-                                .padding(vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Column(
-                                modifier = Modifier.weight(1f),
-                                verticalArrangement = Arrangement.spacedBy(2.dp)
-                            ) {
-                                Text(
-                                    text = category.name,
-                                    style = MaterialTheme.typography.bodyLarge,
-                                    color = if (selectedForFilter) {
-                                        MaterialTheme.colorScheme.primary
-                                    } else {
-                                        MaterialTheme.colorScheme.onSurface
-                                    }
-                                )
-                                Text(
-                                    text = stringResource(R.string.satellite_category_satellite_count, count),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                // 触控区专项：4dp→8dp（与 Miuix 版一致）
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                IconButton(onClick = {
+                                },
+                                onRename = {
                                     editingId = category.id
                                     editingName = category.name
-                                }) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Edit,
-                                        contentDescription = stringResource(R.string.satellite_category_rename)
-                                    )
-                                }
-                                if (!category.isBuiltin) {
-                                    IconButton(onClick = { pendingDelete = category }) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.Delete,
-                                            contentDescription = stringResource(R.string.satellite_category_delete)
-                                        )
-                                    }
-                                }
-                            }
+                                },
+                                onDelete = { pendingDelete = category }
+                            )
                         }
                     }
                 }
             }
         },
         confirmButton = {
-            TextButton(onClick = onDismissRequest) { Text(stringResource(R.string.confirm)) }
+            TextButton(onClick = onDismissRequest) { Text(stringResource(R.string.satellite_category_done)) }
         }
     )
 
@@ -727,6 +976,9 @@ fun SatelliteCategoryPickerDialogMaterial(
     val satelliteName = mainViewModel.satelliteNameOf(catalogNumber)
     val assigned = config.categoryIdsOf(catalogNumber)
     val reminderEnabled = catalogNumber in config.reminderFlags
+    val categoryCounts = remember(config) {
+        config.categories.associate { it.id to config.satelliteCountOf(it.id) }
+    }
 
     var newName by remember { mutableStateOf("") }
 
@@ -740,13 +992,19 @@ fun SatelliteCategoryPickerDialogMaterial(
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
+                MaterialHintText(stringResource(R.string.satellite_category_picker_hint))
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clickable { mainViewModel.toggleSatelliteReminder(catalogNumber) }
-                        .padding(vertical = 6.dp),
+                        .toggleable(
+                            value = reminderEnabled,
+                            role = Role.Switch,
+                            onValueChange = { mainViewModel.toggleSatelliteReminder(catalogNumber) }
+                        )
+                        .heightIn(min = 48.dp)
+                        .padding(horizontal = 8.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Column(
                         modifier = Modifier.weight(1f),
@@ -767,12 +1025,13 @@ fun SatelliteCategoryPickerDialogMaterial(
                     }
                     Switch(
                         checked = reminderEnabled,
-                        onCheckedChange = { mainViewModel.toggleSatelliteReminder(catalogNumber) },
+                        onCheckedChange = null,
                         colors = SwitchDefaults.colors(
                             checkedTrackColor = MaterialTheme.colorScheme.primary
                         )
                     )
                 }
+                HorizontalDivider()
 
                 if (config.categories.isEmpty()) {
                     Text(
@@ -781,62 +1040,39 @@ fun SatelliteCategoryPickerDialogMaterial(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(vertical = 12.dp)
                     )
-                }
-
-                config.sortedCategories().forEach { category ->
-                    val checked = category.id in assigned
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable {
+                } else {
+                    MaterialSectionLabel(stringResource(R.string.satellite_category_existing))
+                    config.sortedCategories().forEach { category ->
+                        MaterialCategoryCheckRow(
+                            label = category.name,
+                            supportingText = stringResource(
+                                R.string.satellite_category_satellite_count,
+                                categoryCounts[category.id] ?: 0
+                            ),
+                            checked = category.id in assigned,
+                            onClick = {
                                 mainViewModel.toggleSatelliteCategory(catalogNumber, category.id)
                             }
-                            .padding(vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text(
-                            text = category.name,
-                            modifier = Modifier.weight(1f),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        Checkbox(
-                            checked = checked,
-                            onCheckedChange = {
-                                mainViewModel.toggleSatelliteCategory(catalogNumber, category.id)
-                            },
-                            colors = CheckboxDefaults.colors(
-                                checkedColor = MaterialTheme.colorScheme.primary
-                            )
                         )
                     }
                 }
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    OutlinedTextField(
-                        value = newName,
-                        onValueChange = { newName = it },
-                        modifier = Modifier.weight(1f),
-                        label = { Text(stringResource(R.string.satellite_category_name_hint)) },
-                        singleLine = true
-                    )
-                    TextButton(
-                        onClick = {
-                            mainViewModel.addSatelliteCategory(newName)
-                            newName = ""
-                        },
-                        enabled = newName.isNotBlank()
-                    ) { Text(stringResource(R.string.satellite_category_new)) }
-                }
+                MaterialSectionLabel(
+                    text = stringResource(R.string.satellite_category_create_section),
+                    modifier = Modifier.padding(top = 8.dp)
+                )
+                MaterialCategoryCreationRow(
+                    value = newName,
+                    onValueChange = { newName = it },
+                    onSubmit = {
+                        mainViewModel.addSatelliteCategory(newName)
+                        newName = ""
+                    }
+                )
             }
         },
         confirmButton = {
-            TextButton(onClick = onDismissRequest) { Text(stringResource(R.string.confirm)) }
+            TextButton(onClick = onDismissRequest) { Text(stringResource(R.string.satellite_category_done)) }
         }
     )
 }

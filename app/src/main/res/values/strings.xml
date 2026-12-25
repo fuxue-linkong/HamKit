@@ -208,9 +208,13 @@
     <!-- 卫星自定义分类 -->
     <string name="satellite_category_title" translatable="false">分类</string>
     <string name="satellite_category_manage" translatable="false">管理分类</string>
+    <string name="satellite_category_manage_hint" translatable="false">点击分类切换筛选；右侧可重命名或删除</string>
     <string name="satellite_category_count" translatable="false">分类数</string>
     <string name="satellite_categorized_count" translatable="false">已分类</string>
-    <string name="satellite_category_empty" translatable="false">暂无分类，先新建一个吧</string>
+    <string name="satellite_category_empty" translatable="false">暂无分类，新建一个即可开始</string>
+    <string name="satellite_category_existing" translatable="false">已有分类</string>
+    <string name="satellite_category_create_section" translatable="false">新建分类</string>
+    <string name="satellite_category_done" translatable="false">完成</string>
     <string name="satellite_category_new" translatable="false">新建</string>
     <string name="satellite_category_name_hint" translatable="false">分类名称</string>
     <string name="satellite_category_rename" translatable="false">重命名</string>
@@ -218,6 +222,7 @@
     <string name="satellite_category_delete_confirm" translatable="false">删除分类「%1$s」？该分类下 %2$d 颗卫星的归属将被移除（不影响过境提醒）。</string>
     <string name="satellite_category_satellite_count" translatable="false">%1$d 颗卫星</string>
     <string name="satellite_category_picker_title" translatable="false">%1$s · 分类与提醒</string>
+    <string name="satellite_category_picker_hint" translatable="false">勾选分类即可归类；过境提醒单独开关</string>
     <string name="satellite_reminder_toggle" translatable="false">过境提醒</string>
     <string name="satellite_reminder_on" translatable="false">已开启，过境前会通知</string>
     <string name="satellite_reminder_off" translatable="false">未开启</string>
