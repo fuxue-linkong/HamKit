@@ -30,6 +30,8 @@
     <string name="send_log">发送日志</string>
     <string name="settings_check_update">检查更新</string>
     <string name="settings_check_update_summary">在应用启动后自动检查是否有最新版</string>
+    <string name="settings_allow_build_updates">接收构建版</string>
+    <string name="settings_allow_build_updates_summary">检查更新时包含 CI 自动构建版；构建版可能不稳定，请谨慎安装</string>
     <string name="settings_check_update_now">立即检查</string>
     <string name="settings_check_update_now_summary">手动检查 GitHub 上的最新发布版本</string>
     <string name="update_checking">正在检查更新…</string>

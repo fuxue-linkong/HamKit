@@ -14,7 +14,7 @@ name: CI Build APK
 #   - 随产物上传 R8 mapping.txt，供线上崩溃栈回溯
 #
 # 行业规范：
-#   - 最小权限（workflow / job 级别 contents: read）
+#   - 最小权限（workflow 级 contents: read；job 级仅因发布构建版需要 contents: write）
 #   - 构建产物用 artifact 上传，不提交回仓库（避免污染历史 + 循环触发）
 #   - 可缓存（JDK + Gradle + Robolectric SDK）
 #   - bot 提交跳过，避免循环触发
@@ -60,7 +60,8 @@ jobs:
     # bot 提交跳过构建，避免循环触发
     if: ${{ github.event_name != 'push' || github.event.head_commit.author.name != 'github-actions[bot]' }}
     permissions:
-      contents: read
+      # 发布构建版 prerelease/所需 tag 需要写权限；构建版编号由已有 Release 推导，不写回仓库
+      contents: write
     env:
       # 映射到 job 级：step 的 if 条件里无法可靠地直接读取 secrets
       KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
@@ -144,6 +145,50 @@ jobs:
           echo "Keystore verified successfully."
           echo "signed=true" >> "$GITHUB_OUTPUT"
 
+      # 构建版小版本号：取当前基础版本已有 build-* Release 的最大构建号 + 1。
+      # 测试/构建失败不会执行发布步骤，因此不会消耗编号；managerVersionName 变化后自然从 1 重新开始。
+      - name: Compute build number
+        id: build_number
+        if: github.ref == 'refs/heads/miuix'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          BASE=$(sed -n 's/^val managerVersionName by extra("\([^"]*\)")$/\1/p' build.gradle.kts | head -1)
+          CODE=$(sed -n 's/^val managerVersionCode by extra(\([0-9][0-9]*\))$/\1/p' build.gradle.kts | head -1)
+          if [ -z "$BASE" ] || [ -z "$CODE" ]; then
+            echo "::error::无法从根 build.gradle.kts 解析 managerVersionName / managerVersionCode"
+            exit 1
+          fi
+          MAX=$(gh api --paginate "repos/${{ github.repository }}/releases?per_page=100" \
+            | python3 -c '
+          import json, sys
+          base = sys.argv[1]
+          prefix = "build-" + base + "."
+          text = sys.stdin.read()
+          decoder = json.JSONDecoder()
+          pos, highest = 0, 0
+          while pos < len(text):
+              while pos < len(text) and text[pos].isspace():
+                  pos += 1
+              if pos >= len(text):
+                  break
+              page, pos = decoder.raw_decode(text, pos)
+              for release in (page if isinstance(page, list) else [page]):
+                  tag = release.get("tag_name", "")
+                  if tag.startswith(prefix):
+                      suffix = tag[len(prefix):]
+                      if suffix.isdigit():
+                          highest = max(highest, int(suffix))
+          print(highest)
+          ' "$BASE")
+          NEXT=$(( ${MAX:-0} + 1 ))
+          echo "base=$BASE" >> "$GITHUB_OUTPUT"
+          echo "code=$CODE" >> "$GITHUB_OUTPUT"
+          echo "number=$NEXT" >> "$GITHUB_OUTPUT"
+          echo "version=${BASE}.${NEXT}" >> "$GITHUB_OUTPUT"
+          echo "本次构建版版本：${BASE}.${NEXT}（versionCode ${CODE}）"
+
       # 构建 Release APK：与本地发版同一套流程（R8 混淆 + 资源收缩）
       # 没有签名密钥就跳过，绝不产出 debug 签名的 release 包。
       - name: Build Release APK
@@ -160,9 +205,13 @@ jobs:
           AMAP_WEB_KEY: ${{ secrets.AMAP_WEB_KEY }}
         run: |
           set -o pipefail
+          EXTRA_ARGS=()
+          if [ -n "${{ steps.build_number.outputs.number }}" ]; then
+            EXTRA_ARGS+=("-PhamkitBuildNumber=${{ steps.build_number.outputs.number }}")
+          fi
           ./gradlew assembleRelease \
             --console=plain \
-            --stacktrace 2>&1 | tee build.log
+            --stacktrace "${EXTRA_ARGS[@]}" 2>&1 | tee build.log
 
       # 列出实际生成的 APK 路径（lsplugin.apksign 等插件可能重命名/移动 APK）
       - name: List generated APK files
@@ -251,6 +300,39 @@ jobs:
           retention-days: 30
           if-no-files-found: error
 
+      # 自动构建版发布为 GitHub prerelease：App 的“接收构建版”开关打开后从这里检查/下载。
+      # 只有 miuix、签名成功且 APK 构建成功才发布；失败不产生 Release，也不消耗构建号。
+      - name: Publish build prerelease
+        id: publish_build
+        if: github.ref == 'refs/heads/miuix' && steps.keystore.outputs.signed == 'true' && steps.build.outcome == 'success' && steps.build_number.outputs.number != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          VERSION="${{ steps.build_number.outputs.version }}"
+          CODE="${{ steps.build_number.outputs.code }}"
+          APK_PATH=$(find app/build/outputs/apk -name "*.apk" -type f | head -1)
+          if [ -z "$APK_PATH" ] || [ ! -f "$APK_PATH" ]; then
+            echo "::error::未在 app/build/outputs/apk 找到 Release APK"
+            exit 1
+          fi
+          SHA256=$(sha256sum "$APK_PATH" | awk '{print $1}')
+          NOTES=$(mktemp)
+          cat > "$NOTES" <<EOF
+          自动构建版，可能不稳定。安装前请确认签名与正式版一致。
+
+          Version: ${VERSION} (${CODE})
+          SHA-256: ${SHA256}
+          Commit: ${GITHUB_SHA}
+          Branch: ${GITHUB_REF_NAME}
+          Built: $(date -u '+%Y-%m-%d %H:%M:%S UTC')
+          EOF
+          gh release create "build-${VERSION}" "$APK_PATH" \
+            --prerelease \
+            --title "HamKit 构建版 ${VERSION}" \
+            --target "$GITHUB_SHA" \
+            --notes-file "$NOTES"
+
       - name: Upload build log on failure
         # build.log 主要用于失败排查；成功时的关键信息已在 step summary 里
         if: failure() && steps.build.outcome == 'failure'
@@ -310,4 +392,3 @@ jobs:
           else
             echo "❌ CI build failed, download build-log artifact for details." >> "$GITHUB_STEP_SUMMARY"
           fi
-

@@ -16,6 +16,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.BatteryFull
 import androidx.compose.material.icons.rounded.BugReport
+import androidx.compose.material.icons.rounded.Build
 import androidx.compose.material.icons.rounded.Science
 import androidx.compose.material.icons.rounded.ContactPage
 import androidx.compose.material.icons.rounded.Dashboard
@@ -119,6 +120,20 @@ fun SettingPagerMiuix(
                             },
                             checked = uiState.checkUpdate,
                             onCheckedChange = actions.onSetCheckUpdate
+                        )
+                        SwitchPreference(
+                            title = stringResource(id = R.string.settings_allow_build_updates),
+                            summary = stringResource(id = R.string.settings_allow_build_updates_summary),
+                            startAction = {
+                                Icon(
+                                    Icons.Rounded.Build,
+                                    modifier = Modifier.padding(end = 6.dp),
+                                    contentDescription = stringResource(id = R.string.settings_allow_build_updates),
+                                    tint = colorScheme.onBackground
+                                )
+                            },
+                            checked = uiState.allowBuildUpdates,
+                            onCheckedChange = actions.onSetAllowBuildUpdates
                         )
                         ArrowPreference(
                             title = stringResource(id = R.string.settings_check_update_now),

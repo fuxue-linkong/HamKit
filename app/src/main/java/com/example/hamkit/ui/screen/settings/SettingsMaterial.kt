@@ -14,6 +14,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.BatteryFull
 import androidx.compose.material.icons.filled.BugReport
+import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.ContactPage
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Notifications
@@ -94,6 +95,15 @@ fun SettingPagerMaterial(
                             summary = stringResource(id = R.string.settings_check_update_summary),
                             checked = uiState.checkUpdate,
                             onCheckedChange = actions.onSetCheckUpdate
+                        )
+                    }
+                    add {
+                        SegmentedSwitchItem(
+                            icon = Icons.Filled.Build,
+                            title = stringResource(id = R.string.settings_allow_build_updates),
+                            summary = stringResource(id = R.string.settings_allow_build_updates_summary),
+                            checked = uiState.allowBuildUpdates,
+                            onCheckedChange = actions.onSetAllowBuildUpdates
                         )
                     }
                     add {

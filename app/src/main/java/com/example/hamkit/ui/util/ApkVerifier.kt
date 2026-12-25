@@ -19,7 +19,7 @@ data class ApkVerificationResult(
  * 安装前必须同时满足：
  * 1. 可选但推荐的 SHA-256 与更新清单一致；
  * 2. 包名与当前应用一致；
- * 3. versionCode 大于当前安装版本；
+ * 3. versionCode 大于当前安装版本，或 versionCode 相同但 4 段版本号更新（构建版共用基础 versionCode）；
  * 4. APK 签名证书与当前应用一致（含签名轮换历史）。
  */
 object ApkVerifier {
@@ -52,7 +52,13 @@ object ApkVerifier {
 
         val current = getPackageInfo(pm, context.packageName)
             ?: return ApkVerificationResult(false, "无法读取当前应用信息")
-        if (versionCode(archive) <= versionCode(current)) {
+        if (!isAcceptableUpdateVersion(
+                newVersionCode = versionCode(archive),
+                newVersionName = archive.versionName.orEmpty(),
+                currentVersionCode = versionCode(current),
+                currentVersionName = current.versionName.orEmpty(),
+            )
+        ) {
             return ApkVerificationResult(false, "更新包版本号未增加")
         }
 
@@ -142,4 +148,22 @@ object ApkVerifier {
             }
             .toSet()
     }
+}
+
+/**
+ * 更新包版本准入判断。
+ *
+ * Android 包管理器允许相同 versionCode 覆盖安装；构建版共用基础 versionCode，
+ * 所以同 versionCode 时必须按版本名（含第 4 位构建号）确认确实更新，降级一律拒绝。
+ */
+internal fun isAcceptableUpdateVersion(
+    newVersionCode: Long,
+    newVersionName: String,
+    currentVersionCode: Long,
+    currentVersionName: String,
+): Boolean {
+    if (newVersionCode > currentVersionCode) return true
+    if (newVersionCode < currentVersionCode) return false
+    val compared = compareVersionNames(newVersionName, currentVersionName) ?: return false
+    return compared > 0
 }

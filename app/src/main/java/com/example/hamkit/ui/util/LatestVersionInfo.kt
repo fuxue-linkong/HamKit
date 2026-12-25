@@ -14,33 +14,49 @@ data class LatestVersionInfo(
     /** 官网 update.json / Release 正文提供的 SHA-256（可为空，下载后仍会校验签名）。 */
     val sha256: String = "",
     val source: UpdateSource = UpdateSource.WEBSITE,
+    /** 是否为 CI 自动构建版（4 段版本号）；仅在开启“接收构建版”时使用。 */
+    val isBuildVersion: Boolean = false,
 )
 
 /**
  * 语义化版本号比较。
  *
- * 支持 `major.minor.patch` 及可选预发布后缀（如 `2.1.3-beta.1`）。
+ * 支持 `major.minor.patch`、可选第 4 位构建号及可选预发布后缀
+ * （如 `2.1.3-beta.1`、构建版 `4.1.0.21`）。
  * 遵循 SemVer：预发布版本低于同号正式版，但高于更低的正式版。
+ * 第 4 位是构建版小版本号，优先级高于预发布后缀、低于前三位正式版本号。
  *
  * @return latest 严格更新于 current 时返回 true
  */
-fun isNewerVersion(latest: String, current: String): Boolean {
-    val l = parseSemVer(latest) ?: return false
-    val c = parseSemVer(current) ?: return false
+fun isNewerVersion(latest: String, current: String): Boolean =
+    compareVersionNames(latest, current)?.let { it > 0 } ?: false
+
+/**
+ * 比较两个应用版本号，支持第 4 位构建号。
+ *
+ * @return 正数表示 latest 更新，0 表示相同，负数表示 latest 更旧；任一方无法解析时返回 null
+ */
+internal fun compareVersionNames(latest: String, current: String): Int? {
+    val l = parseSemVer(latest) ?: return null
+    val c = parseSemVer(current) ?: return null
     for (i in 0 until 3) {
-        if (l.core[i] != c.core[i]) return l.core[i] > c.core[i]
+        if (l.core[i] != c.core[i]) return l.core[i].compareTo(c.core[i])
     }
-    // 主版本号相同：预发布 < 正式版
+    // 正式版本号相同：先比较构建号，再按 SemVer 处理预发布后缀
+    if (l.buildNumber != c.buildNumber) return l.buildNumber.compareTo(c.buildNumber)
     val lPre = l.prerelease
     val cPre = c.prerelease
-    if (lPre.isEmpty() && cPre.isEmpty()) return false
-    if (lPre.isEmpty()) return true
-    if (cPre.isEmpty()) return false
-    return comparePrerelease(lPre, cPre) > 0
+    return when {
+        lPre.isEmpty() && cPre.isEmpty() -> 0
+        lPre.isEmpty() -> 1
+        cPre.isEmpty() -> -1
+        else -> comparePrerelease(lPre, cPre)
+    }
 }
 
 private data class SemVer(
     val core: IntArray, // [major, minor, patch]
+    val buildNumber: Int, // 第 4 位构建版小版本号，非构建版为 0
     val prerelease: List<String>,
 )
 
@@ -54,8 +70,9 @@ private fun parseSemVer(raw: String): SemVer? {
     for (i in 0 until 3) {
         core[i] = parts.getOrNull(i)?.toIntOrNull() ?: 0
     }
+    val buildNumber = parts.getOrNull(3)?.toIntOrNull()?.takeIf { it >= 0 } ?: 0
     val prerelease = if (preStr.isEmpty()) emptyList() else preStr.split(".")
-    return SemVer(core, prerelease)
+    return SemVer(core, buildNumber, prerelease)
 }
 
 private fun comparePrerelease(a: List<String>, b: List<String>): Int {

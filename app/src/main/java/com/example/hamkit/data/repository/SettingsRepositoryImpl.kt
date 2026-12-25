@@ -21,6 +21,11 @@ class SettingsRepositoryImpl : SettingsRepository {
         get() = prefs.getBoolean("check_update", true)
         set(value) = prefs.edit { putBoolean("check_update", value) }
 
+    // 构建版更新默认关闭：需用户在设置页显式开启
+    override var allowBuildUpdates: Boolean
+        get() = prefs.getBoolean("allow_build_updates", false)
+        set(value) = prefs.edit { putBoolean("allow_build_updates", value) }
+
     override var themeMode: Int
         get() = prefs.getInt("color_mode", 0)
         set(value) = prefs.edit { putInt("color_mode", value) }

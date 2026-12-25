@@ -30,6 +30,7 @@ import org.robolectric.annotation.Config
 class FakeSettingsRepository : SettingsRepository {
     override var uiMode: String = UiMode.DEFAULT_VALUE
     override var checkUpdate: Boolean = true
+    override var allowBuildUpdates: Boolean = false
     override var themeMode: Int = 0
     override var miuixMonet: Boolean = false
     override var keyColor: Int = 0
@@ -85,6 +86,7 @@ class SettingsViewModelTest {
         val state = viewModel.uiState.first()
         assertEquals(UiMode.DEFAULT_VALUE, state.uiMode)
         assertTrue(state.checkUpdate)
+        assertFalse(state.allowBuildUpdates)
         assertEquals(0, state.themeMode)
         assertFalse(state.miuixMonet)
         assertEquals(1.0f, state.pageScale, 0.001f)
@@ -101,6 +103,21 @@ class SettingsViewModelTest {
         val state = viewModel.uiState.first()
         assertFalse(state.checkUpdate)
         assertFalse(fakeRepo.checkUpdate)
+    }
+
+    @Test
+    fun `setAllowBuildUpdates updates state and repository`() = runTest(testDispatcher) {
+        // 关闭自动检查，避免 setter 走网络检查路径
+        fakeRepo.checkUpdate = false
+        viewModel.refresh()
+        advanceUntilIdle()
+
+        viewModel.setAllowBuildUpdates(true)
+        advanceUntilIdle()
+
+        val state = viewModel.uiState.first()
+        assertTrue(state.allowBuildUpdates)
+        assertTrue(fakeRepo.allowBuildUpdates)
     }
 
     @Test

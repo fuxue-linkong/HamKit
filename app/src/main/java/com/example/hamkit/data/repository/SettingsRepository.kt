@@ -3,6 +3,8 @@ package com.example.hamkit.data.repository
 interface SettingsRepository {
     var uiMode: String
     var checkUpdate: Boolean
+    /** 允许检查/安装 CI 自动构建版（默认关闭）。 */
+    var allowBuildUpdates: Boolean
     var themeMode: Int
     var miuixMonet: Boolean
     var keyColor: Int

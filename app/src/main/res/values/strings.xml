@@ -35,6 +35,8 @@
     <string name="send_log">Send logs</string>
     <string name="settings_check_update">Check for updates</string>
     <string name="settings_check_update_summary">Automatically check for updates when opening the app.</string>
+    <string name="settings_allow_build_updates">Allow build versions</string>
+    <string name="settings_allow_build_updates_summary">Also check for CI-built development versions. Builds may be unstable.</string>
     <string name="settings_check_update_now">Check now</string>
     <string name="settings_check_update_now_summary">Manually check for the latest release on GitHub.</string>
     <string name="update_checking">Checking for updates…</string>

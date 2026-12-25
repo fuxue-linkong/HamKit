@@ -115,6 +115,7 @@ fun SettingPager(
 
     val actions = SettingsScreenActions(
         onSetCheckUpdate = settingsViewModel::setCheckUpdate,
+        onSetAllowBuildUpdates = settingsViewModel::setAllowBuildUpdates,
         onOpenTheme = { navigator.push(Route.ColorPalette) },
         onSetUiModeIndex = { index ->
             settingsViewModel.setUiMode(if (index == 0) UiMode.Miuix.value else UiMode.Material.value)

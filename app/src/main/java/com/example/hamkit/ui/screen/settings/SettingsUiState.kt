@@ -13,6 +13,8 @@ import com.example.hamkit.ui.UiMode
 data class SettingsUiState(
     val uiMode: String = UiMode.DEFAULT_VALUE,
     val checkUpdate: Boolean = true,
+    /** 是否允许接收 CI 自动构建版更新，默认关闭。 */
+    val allowBuildUpdates: Boolean = false,
     val themeMode: Int = 0,
     val miuixMonet: Boolean = false,
     val keyColor: Int = 0,
@@ -56,6 +58,8 @@ data class SettingsBusinessState(
 @Immutable
 data class SettingsScreenActions(
     val onSetCheckUpdate: (Boolean) -> Unit,
+    /** 开关“接收构建版”更新。 */
+    val onSetAllowBuildUpdates: (Boolean) -> Unit = {},
     val onOpenTheme: () -> Unit,
     val onSetUiModeIndex: (Int) -> Unit,
     val onOpenAbout: () -> Unit,

@@ -137,4 +137,136 @@ class DownloaderTest {
         assertEquals("", info.downloadUrl)
         assertEquals("", info.changelog)
     }
+
+    @Test
+    fun `latest stable endpoint single object is parsed`() {
+        val info = parseLatestVersion(
+            """
+            {
+              "draft": false,
+              "tag_name": "v4.1.0",
+              "body": "Release notes\n\nVersion: 4.1.0 (20)",
+              "assets": [{"name": "HamKit_4.1.0_20-release.apk"}]
+            }
+            """.trimIndent()
+        )
+
+        assertEquals("4.1.0", info.versionName)
+        assertEquals(20, info.versionCode)
+        assertTrue(info.downloadUrl.startsWith("https://apk.hamkit.click/release/"))
+    }
+
+    @Test
+    fun `stable parser skips build releases`() {
+        val info = parseLatestVersion(
+            """
+            [
+              {
+                "draft": false,
+                "prerelease": true,
+                "tag_name": "build-4.1.0.22",
+                "body": "Version: 4.1.0.22 (20)",
+                "assets": [{
+                  "name": "HamKit_4.1.0.22_20-release.apk",
+                  "browser_download_url": "https://github.com/fuxue-linkong/HamKit/releases/download/build-4.1.0.22/HamKit_4.1.0.22_20-release.apk"
+                }]
+              },
+              {
+                "draft": false,
+                "prerelease": false,
+                "tag_name": "v4.1.0",
+                "body": "Version: 4.1.0 (20)",
+                "assets": [{"name": "HamKit_4.1.0_20-release.apk"}]
+              }
+            ]
+            """.trimIndent()
+        )
+
+        assertEquals("4.1.0", info.versionName)
+        assertEquals(false, info.isBuildVersion)
+        assertTrue(info.downloadUrl.startsWith("https://apk.hamkit.click/release/"))
+    }
+
+    @Test
+    fun `build parser picks highest build and ignores other prereleases`() {
+        val sha = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+        val info = parseLatestBuildVersion(
+            """
+            [
+              {
+                "draft": false,
+                "prerelease": true,
+                "tag_name": "preview-abc123",
+                "body": "preview",
+                "assets": [{
+                  "name": "HamKit-preview-abc123.apk",
+                  "browser_download_url": "https://github.com/fuxue-linkong/HamKit/releases/download/preview-abc123/HamKit-preview-abc123.apk"
+                }]
+              },
+              {
+                "draft": false,
+                "prerelease": true,
+                "tag_name": "build-4.1.0.21",
+                "body": "Version: 4.1.0.21 (20)",
+                "assets": [{
+                  "name": "HamKit_4.1.0.21_20-release.apk",
+                  "browser_download_url": "https://github.com/fuxue-linkong/HamKit/releases/download/build-4.1.0.21/HamKit_4.1.0.21_20-release.apk"
+                }]
+              },
+              {
+                "draft": false,
+                "prerelease": true,
+                "tag_name": "build-4.1.0.23",
+                "body": "自动构建版\n\nVersion: 4.1.0.23 (20)\nSHA-256: $sha",
+                "assets": [{
+                  "name": "HamKit_4.1.0.23_20-release.apk",
+                  "browser_download_url": "https://github.com/fuxue-linkong/HamKit/releases/download/build-4.1.0.23/HamKit_4.1.0.23_20-release.apk"
+                }]
+              },
+              {
+                "draft": false,
+                "prerelease": false,
+                "tag_name": "build-4.1.0.99",
+                "body": "Version: 4.1.0.99 (20)",
+                "assets": [{
+                  "name": "HamKit_4.1.0.99_20-release.apk",
+                  "browser_download_url": "https://github.com/fuxue-linkong/HamKit/releases/download/build-4.1.0.99/HamKit_4.1.0.99_20-release.apk"
+                }]
+              }
+            ]
+            """.trimIndent()
+        )
+
+        assertEquals("4.1.0.23", info.versionName)
+        assertEquals(20, info.versionCode)
+        assertEquals(sha, info.sha256)
+        assertTrue(info.isBuildVersion)
+        assertEquals(
+            "https://github.com/fuxue-linkong/HamKit/releases/download/build-4.1.0.23/HamKit_4.1.0.23_20-release.apk",
+            info.downloadUrl,
+        )
+    }
+
+    @Test
+    fun `newer selection compares build and stable versions`() {
+        val stable = LatestVersionInfo(
+            versionCode = 20,
+            versionName = "4.1.0",
+            downloadUrl = "https://apk.hamkit.click/release/HamKit_4.1.0_20-release.apk",
+        )
+        val build = LatestVersionInfo(
+            versionCode = 20,
+            versionName = "4.1.0.21",
+            downloadUrl = "https://github.com/fuxue-linkong/HamKit/releases/download/build-4.1.0.21/a.apk",
+            isBuildVersion = true,
+        )
+        val nextStable = LatestVersionInfo(
+            versionCode = 21,
+            versionName = "4.2.0",
+            downloadUrl = "https://apk.hamkit.click/release/HamKit_4.2.0_21-release.apk",
+        )
+
+        assertEquals(build, pickNewerVersion(stable, build))
+        assertEquals(nextStable, pickNewerVersion(nextStable, build))
+    }
 }
