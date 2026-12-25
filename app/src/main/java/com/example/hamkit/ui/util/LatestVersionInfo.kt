@@ -66,6 +66,8 @@ private fun parseSemVer(raw: String): SemVer? {
     val preStr = s.substringAfter('-', "")
     val parts = coreStr.split(".")
     if (parts.isEmpty() || parts.all { it.isEmpty() }) return null
+    // 非数字段（如 "abc"、"version1"）视为非法版本号，交由调用方回退 versionCode
+    if (parts.any { it.isNotEmpty() && it.toIntOrNull() == null }) return null
     val core = IntArray(3)
     for (i in 0 until 3) {
         core[i] = parts.getOrNull(i)?.toIntOrNull() ?: 0
