@@ -18,9 +18,7 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.core.content.pm.PackageInfoCompat
 import kotlinx.coroutines.delay
@@ -56,21 +54,6 @@ internal const val WEATHER_TEMP_FONT_SIZE = 17.6f
  * 开启后每个数字占宽一致，时间跳秒时整行也不会左右抖动。
  */
 internal const val CLOCK_TABULAR_FIGURES = "tnum"
-/**
- * 时间文本行高（em）。
- * 字体默认行高包含大量上下留白，不同字号下留白量不同，导致“本地时间→UTC→天气”的视觉间隔不一致；
- * 收紧到贴近数字实际高度后再配合统一间隔，三处间隔才能对齐。
- */
-internal const val CLOCK_LINE_HEIGHT_EM = 0.85f
-/** 每日一言行高（em）：中文字形比数字高，略大于时间行高避免字形被裁切 */
-internal const val QUOTE_LINE_HEIGHT_EM = 0.95f
-/** 时间卡内各内容块的统一垂直间隔（dp） */
-internal const val HOME_CARD_ITEM_SPACING_DP = 6
-/** 紧凑且垂直居中的行高样式：行高小于字体默认高度时，保证字形居中而不被裁切 */
-internal val compactCenteredLineHeightStyle = LineHeightStyle(
-    alignment = LineHeightStyle.Alignment.Center,
-    trim = LineHeightStyle.Trim.None
-)
 /** 每日一言水平滚动速度（px/秒） */
 internal const val QUOTE_SCROLL_SPEED_PX_PER_SEC = 12f
 /** 每日一言滚到端点后暂停时长（毫秒） */
@@ -116,12 +99,7 @@ internal fun DailyQuoteScroller(
             text = quote,
             maxLines = 1,
             softWrap = false,
-            style = TextStyle(
-                fontSize = 13.sp,
-                color = contentColor,
-                lineHeight = QUOTE_LINE_HEIGHT_EM.em,
-                lineHeightStyle = compactCenteredLineHeightStyle
-            ),
+            style = TextStyle(fontSize = 13.sp, color = contentColor),
             modifier = Modifier
                 .offset { IntOffset(offsetAnim.value.roundToInt(), 0) }
                 .onSizeChanged { if (it.width != textWidthPx) textWidthPx = it.width }
