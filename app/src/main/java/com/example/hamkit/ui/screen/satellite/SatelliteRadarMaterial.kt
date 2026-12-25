@@ -2,6 +2,7 @@ package com.example.hamkit.ui.screen.satellite
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -13,6 +14,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -111,8 +113,8 @@ fun SatelliteRadarMaterial(catalogNumber: Int, onBack: () -> Unit = {}) {
             Row(
                 // B4 整改：限宽 460dp 与雷达图/数据卡同轴（与 Miuix 版一致）
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .widthIn(max = 460.dp),
+                    .widthIn(max = 460.dp)
+                    .fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Text(
@@ -146,27 +148,37 @@ fun SatelliteRadarMaterial(catalogNumber: Int, onBack: () -> Unit = {}) {
                 return@Column
             }
 
-            RadarView(
-                azimuthDeg = liveInfo?.azimuthDeg,
-                elevationDeg = liveInfo?.elevationDeg,
-                isEclipsed = liveInfo?.isEclipsed ?: false,
-                trackPositions = trackHistory.ifEmpty { null },
-                sunAzimuthDeg = liveInfo?.sunAzimuthDeg,
-                sunElevationDeg = liveInfo?.sunElevationDeg,
-                moonAzimuthDeg = liveInfo?.moonAzimuthDeg,
-                moonElevationDeg = liveInfo?.moonElevationDeg,
-                phoneAzimuthDeg = phoneAzimuth,
-                shouldShowSweep = true,
-                shouldUseCompass = phoneAzimuth != null,
+            // 横屏高度不足时按剩余高度缩小雷达图，避免整图被裁掉
+            Box(
                 modifier = Modifier
-                    .fillMaxWidth()
+                    .weight(1f, fill = false)
                     .widthIn(max = 460.dp)
-            )
+                    .fillMaxWidth(),
+                contentAlignment = Alignment.Center
+            ) {
+                BoxWithConstraints(contentAlignment = Alignment.Center) {
+                    val side = minOf(maxWidth, maxHeight)
+                    RadarView(
+                        azimuthDeg = liveInfo?.azimuthDeg,
+                        elevationDeg = liveInfo?.elevationDeg,
+                        isEclipsed = liveInfo?.isEclipsed ?: false,
+                        trackPositions = trackHistory.ifEmpty { null },
+                        sunAzimuthDeg = liveInfo?.sunAzimuthDeg,
+                        sunElevationDeg = liveInfo?.sunElevationDeg,
+                        moonAzimuthDeg = liveInfo?.moonAzimuthDeg,
+                        moonElevationDeg = liveInfo?.moonElevationDeg,
+                        phoneAzimuthDeg = phoneAzimuth,
+                        shouldShowSweep = true,
+                        shouldUseCompass = phoneAzimuth != null,
+                        modifier = Modifier.size(side)
+                    )
+                }
+            }
 
             Card(
                 modifier = Modifier
-                    .fillMaxWidth()
                     .widthIn(max = 460.dp)
+                    .fillMaxWidth()
                     .padding(top = 12.dp),
                 colors = CardDefaults.cardColors(
                     containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.6f)
