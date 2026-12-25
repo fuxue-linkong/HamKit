@@ -1,8 +1,11 @@
 package com.example.hamkit.ui.theme
 
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.SnapSpec
+import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.ui.unit.dp
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -28,5 +31,13 @@ class DesignTokensTest {
     @Test
     fun `motion scale values`() {
         assertEquals(3, MotionScale.entries.size)
+    }
+
+    @Test
+    fun `motion off degrades spec to snap`() {
+        val spec: FiniteAnimationSpec<Float> = Motions.standard()
+        assertSame(spec, spec.withMotionScale(MotionScale.STANDARD))
+        assertSame(spec, spec.withMotionScale(MotionScale.FAST))
+        assertTrue(spec.withMotionScale(MotionScale.OFF) is SnapSpec<*>)
     }
 }

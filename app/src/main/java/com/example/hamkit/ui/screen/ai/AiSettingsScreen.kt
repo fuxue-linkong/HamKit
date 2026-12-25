@@ -1,12 +1,32 @@
 package com.example.hamkit.ui.screen.ai
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -14,26 +34,35 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.add
 import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -42,13 +71,19 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
@@ -57,6 +92,8 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -73,9 +110,14 @@ import com.example.hamkit.data.ai.tool.AiToolRegistry
 import com.example.hamkit.ui.LocalUiMode
 import com.example.hamkit.ui.UiMode
 import com.example.hamkit.ui.appViewModel
+import com.example.hamkit.ui.component.PressableBox
 import com.example.hamkit.ui.component.dialog.rememberConfirmDialog
+import com.example.hamkit.ui.theme.LocalMotionScale
+import com.example.hamkit.ui.theme.MotionScale
+import com.example.hamkit.ui.theme.Motions
 import com.example.hamkit.ui.theme.Radii
 import com.example.hamkit.ui.theme.SafeColors
+import com.example.hamkit.ui.theme.withMotionScale
 import com.example.hamkit.ui.viewmodel.AiSettingsUiState
 import com.example.hamkit.ui.viewmodel.AiSettingsViewModel
 import com.example.hamkit.ui.viewmodel.ProviderDraft
@@ -85,6 +127,7 @@ import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
+import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.Switch
@@ -500,8 +543,8 @@ private fun ModelProvidersCardMiuix(
 /**
  * 提供商编辑器（全屏 Dialog）。
  *
- * 两个页签：第三方模型提供商（预设）/ 自定义模型 API，
- * 共同包含密钥与「模型目录」行编辑；保存才落库。
+ * 两套页签（预设 / 自定义）+ 分组卡片表单 + 底栏；所有动效走 [Motions] token，
+ * 动效关闭档通过 [withMotionScale] 降级为瞬移。
  */
 @Composable
 private fun ProviderEditorDialogMiuix(
@@ -523,310 +566,734 @@ private fun ProviderEditorDialogMiuix(
 ) {
     var showKey by remember(draft.id) { mutableStateOf(false) }
     var advanced by remember(draft.id) { mutableStateOf(true) }
+    val motion = LocalMotionScale.current
+    val scrollState = rememberScrollState()
+    val density = LocalDensity.current
+    // 在 transition lambda 外先换算像素，避免动画回调里再读 density
+    val sheetSlidePx = with(density) { 12.dp.roundToPx() }
+    val tabSlidePx = with(density) { 16.dp.roundToPx() }
+    val errorContainer = SafeColors.statusColors(SafeColors.StatusTone.ERROR).container
+    val successContainer = SafeColors.statusColors(SafeColors.StatusTone.SUCCESS).container
+
+    // 入场/退场只控制内容层；底色始终铺满，全屏缩放不会露底
+    // 只在进入时把目标置为 true；后续重组不能覆盖 requestClose() 设的 false
+    val sheetState = remember(draft.id) {
+        MutableTransitionState(false).apply { targetState = true }
+    }
+    var closing by remember(draft.id) { mutableStateOf(false) }
+    val requestClose: () -> Unit = {
+        if (!closing && !state.saving) {
+            closing = true
+            sheetState.targetState = false
+        }
+    }
+    // 退场动画真正结束后再移除草稿，避免固定 delay 造成闪断
+    LaunchedEffect(closing, sheetState.isIdle, sheetState.currentState) {
+        if (closing && sheetState.isIdle && !sheetState.currentState) onDismiss()
+    }
+    // 切页签后回到顶部；高度变化时不被留在半截
+    LaunchedEffect(draft.tab) {
+        if (scrollState.value != 0) {
+            if (motion == MotionScale.OFF) {
+                scrollState.scrollTo(0)
+            } else {
+                scrollState.animateScrollTo(0)
+            }
+        }
+    }
 
     Dialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = requestClose,
         properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
-        Column(
+        Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(colorScheme.surface)
-                .windowInsetsPadding(WindowInsets.safeDrawing),
+                .background(colorScheme.surface),
         ) {
-            // 顶栏
-            Row(
+            AnimatedVisibility(
+                visibleState = sheetState,
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = 20.dp, end = 8.dp, top = 6.dp, bottom = 2.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    stringResource(
-                        if (draft.isNew) R.string.ai_model_editor_add else R.string.ai_model_editor_edit,
+                    .fillMaxSize()
+                    .windowInsetsPadding(WindowInsets.safeDrawing),
+                enter = fadeIn(animationSpec = Motions.standard<Float>().withMotionScale(motion)) +
+                    slideInVertically(
+                        animationSpec = Motions.standard<IntOffset>().withMotionScale(motion),
+                        initialOffsetY = { sheetSlidePx },
                     ),
-                    fontSize = 17.sp,
+                exit = fadeOut(animationSpec = Motions.exit<Float>().withMotionScale(motion)) +
+                    slideOutVertically(
+                        animationSpec = Motions.exit<IntOffset>().withMotionScale(motion),
+                        targetOffsetY = { sheetSlidePx },
+                    ),
+            ) {
+                Column(Modifier.fillMaxSize()) {
+                    // 顶栏：标题 + 圆形关闭按钮
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 20.dp, end = 12.dp, top = 8.dp, bottom = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            stringResource(
+                                if (draft.isNew) {
+                                    R.string.ai_model_editor_add
+                                } else {
+                                    R.string.ai_model_editor_edit
+                                },
+                            ),
+                            fontSize = 20.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.weight(1f),
+                        )
+                        PressableBox(
+                            onClick = requestClose,
+                            enabled = !state.saving && !closing,
+                            shape = CircleShape,
+                            highlightColor = colorScheme.primary.copy(alpha = 0.10f),
+                            modifier = Modifier
+                                .size(40.dp)
+                                .semantics { role = Role.Button },
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .background(
+                                        colorScheme.surfaceVariant.copy(alpha = 0.7f),
+                                        CircleShape,
+                                    ),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    Icons.Rounded.Close,
+                                    contentDescription = stringResource(R.string.ai_close),
+                                    tint = colorScheme.onSurfaceVariantSummary,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
+                        }
+                    }
+
+                    // 分段页签
+                    ProviderEditorTabsMiuix(
+                        selected = draft.tab,
+                        enabled = !closing,
+                        onSelect = { tab -> if (!closing) onTab(tab) },
+                        modifier = Modifier
+                            .padding(horizontal = 16.dp, vertical = 6.dp)
+                            .widthIn(max = 300.dp)
+                            .fillMaxWidth(),
+                    )
+                    SectionRuleMiuix()
+
+                    // 滚动区：四张分组卡片
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .verticalScroll(scrollState)
+                            .padding(horizontal = 16.dp),
+                    ) {
+                        Spacer(Modifier.height(12.dp))
+
+                        // 打包展示字段：切页签动画期间旧卡片保留旧值；
+                        // contentKey 仍是 tab，所以输入文字不会触发过渡。
+                        val connectionContent = ProviderConnectionContent(
+                            tab = draft.tab,
+                            preset = draft.preset,
+                            protocol = draft.protocol,
+                            name = draft.name,
+                            baseUrl = draft.baseUrl,
+                        )
+                        AnimatedContent(
+                            targetState = connectionContent,
+                            modifier = Modifier.fillMaxWidth(),
+                            contentKey = { it.tab },
+                            transitionSpec = {
+                                val forward = targetState.tab == ProviderEditorTab.CUSTOM
+                                val enter = slideInHorizontally(
+                                    animationSpec = Motions.standard<IntOffset>().withMotionScale(motion),
+                                ) { if (forward) tabSlidePx else -tabSlidePx } +
+                                    fadeIn(animationSpec = Motions.standard<Float>().withMotionScale(motion))
+                                val exit = slideOutHorizontally(
+                                    animationSpec = Motions.standard<IntOffset>().withMotionScale(motion),
+                                ) { if (forward) -tabSlidePx else tabSlidePx } +
+                                    fadeOut(animationSpec = Motions.exit<Float>().withMotionScale(motion))
+                                ContentTransform(
+                                    enter,
+                                    exit,
+                                    0f,
+                                    SizeTransform(
+                                        clip = false,
+                                        sizeAnimationSpec = { _, _ ->
+                                            Motions.standard<IntSize>().withMotionScale(motion)
+                                        },
+                                    ),
+                                )
+                            },
+                            label = "providerEditorConnection",
+                        ) { connection ->
+                            ProviderConnectionCardMiuix(
+                                tab = connection.tab,
+                                selectedPreset = connection.preset,
+                                selectedProtocol = connection.protocol,
+                                name = connection.name,
+                                baseUrl = connection.baseUrl,
+                                advanced = advanced,
+                                onAdvancedChange = { advanced = it },
+                                onPreset = onPreset,
+                                onProtocol = onProtocol,
+                                onName = onName,
+                                onBaseUrl = onBaseUrl,
+                                enabled = !closing,
+                            )
+                        }
+
+                        Spacer(Modifier.height(12.dp))
+
+                        // API 密钥
+                        EditorCardMiuix(title = stringResource(R.string.ai_model_provider_key)) {
+                            TextField(
+                                value = draft.keyInput,
+                                onValueChange = onKey,
+                                modifier = Modifier.fillMaxWidth(),
+                                maxLines = 1,
+                                visualTransformation = if (showKey) {
+                                    VisualTransformation.None
+                                } else {
+                                    PasswordVisualTransformation()
+                                },
+                                trailingIcon = {
+                                    IconButton(onClick = { showKey = !showKey }) {
+                                        Crossfade(
+                                            targetState = showKey,
+                                            animationSpec = Motions.micro<Float>().withMotionScale(motion),
+                                            label = "providerKeyVisibility",
+                                        ) { visible ->
+                                            Icon(
+                                                imageVector = if (visible) {
+                                                    Icons.Rounded.VisibilityOff
+                                                } else {
+                                                    Icons.Rounded.Visibility
+                                                },
+                                                contentDescription = null,
+                                                tint = colorScheme.onSurfaceVariantSummary,
+                                                modifier = Modifier.size(18.dp),
+                                            )
+                                        }
+                                    }
+                                },
+                            )
+                            Spacer(Modifier.height(6.dp))
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                val saved = draft.keyMasked != null
+                                Icon(
+                                    imageVector = if (saved) {
+                                        Icons.Rounded.CheckCircle
+                                    } else {
+                                        Icons.Rounded.ErrorOutline
+                                    },
+                                    contentDescription = null,
+                                    tint = if (saved) {
+                                        colorScheme.onSurfaceVariantSummary
+                                    } else {
+                                        colorScheme.error
+                                    },
+                                    modifier = Modifier.size(13.dp),
+                                )
+                                Spacer(Modifier.width(5.dp))
+                                Text(
+                                    draft.keyMasked?.let {
+                                        stringResource(R.string.ai_model_key_saved, it)
+                                    } ?: stringResource(R.string.ai_settings_not_saved),
+                                    fontSize = 10.sp,
+                                    color = if (saved) {
+                                        colorScheme.onSurfaceVariantSummary
+                                    } else {
+                                        colorScheme.error
+                                    },
+                                )
+                            }
+                        }
+
+                        Spacer(Modifier.height(12.dp))
+
+                        // 模型目录
+                        EditorCardMiuix(
+                            title = stringResource(R.string.ai_model_catalog),
+                            trailing = {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    if (state.fetchingModels) {
+                                        InfiniteProgressIndicator(
+                                            modifier = Modifier.size(14.dp),
+                                            color = colorScheme.primary,
+                                        )
+                                    }
+                                    TextButton(
+                                        text = if (state.fetchingModels) {
+                                            stringResource(R.string.ai_settings_fetching)
+                                        } else {
+                                            stringResource(R.string.ai_settings_fetch_models)
+                                        },
+                                        onClick = { if (!closing) onFetchModels() },
+                                        enabled = !state.fetchingModels && !closing,
+                                    )
+                                }
+                            },
+                        ) {
+                            Crossfade(
+                                targetState = state.models.size,
+                                animationSpec = Motions.standard<Float>().withMotionScale(motion),
+                                label = "providerModelCount",
+                            ) { count ->
+                                Text(
+                                    if (count == 0) {
+                                        stringResource(R.string.ai_model_catalog_empty)
+                                    } else {
+                                        "已获取 $count 个模型，已自动加入下方列表"
+                                    },
+                                    fontSize = 10.sp,
+                                    color = colorScheme.onSurfaceVariantSummary,
+                                )
+                            }
+                            EditorNoticeMiuix(
+                                notice = state.modelsError?.let { EditorNotice(it, errorContainer) },
+                            )
+                            Spacer(Modifier.height(10.dp))
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .animateContentSize(
+                                        animationSpec = Motions.standard<IntSize>().withMotionScale(motion),
+                                    ),
+                            ) {
+                                if (draft.models.isEmpty()) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(Radii.Control))
+                                            .dashedBorder(colorScheme.onSurface.copy(alpha = 0.18f))
+                                            .padding(vertical = 18.dp),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Text(
+                                            stringResource(R.string.ai_model_catalog_empty),
+                                            fontSize = 10.sp,
+                                            color = colorScheme.onSurfaceVariantSummary,
+                                        )
+                                    }
+                                } else {
+                                    draft.models.forEachIndexed { index, entry ->
+                                        ModelRowEditorMiuix(
+                                            entry = entry,
+                                            onUpdate = { if (!closing) onUpdateModel(it) },
+                                            onDelete = { if (!closing) onDeleteModel(entry.id) },
+                                        )
+                                        if (index != draft.models.lastIndex) {
+                                            Spacer(Modifier.height(10.dp))
+                                        }
+                                    }
+                                }
+                            }
+                            Spacer(Modifier.height(12.dp))
+                            DashedAddButtonMiuix(
+                                text = stringResource(R.string.ai_model_new),
+                                onClick = { if (!closing) onAddModel() },
+                            )
+                        }
+
+                        Spacer(Modifier.height(12.dp))
+
+                        // 连接测试
+                        EditorCardMiuix(title = "连接测试") {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                TextButton(
+                                    text = if (state.testing) {
+                                        stringResource(R.string.ai_settings_testing)
+                                    } else {
+                                        stringResource(R.string.ai_settings_test)
+                                    },
+                                    onClick = { if (!closing) onTestConnection() },
+                                    enabled = !state.testing && !closing,
+                                )
+                                if (state.testing) {
+                                    Spacer(Modifier.width(4.dp))
+                                    InfiniteProgressIndicator(
+                                        modifier = Modifier.size(14.dp),
+                                        color = colorScheme.primary,
+                                    )
+                                }
+                            }
+                            EditorNoticeMiuix(
+                                notice = state.error?.let { EditorNotice(it, errorContainer) },
+                            )
+                            EditorNoticeMiuix(
+                                notice = state.probe?.let { probe ->
+                                    EditorNotice(
+                                        text = if (probe.ok) {
+                                            stringResource(
+                                                R.string.ai_settings_probe_ok,
+                                                probe.latencyMs.toInt(),
+                                            )
+                                        } else {
+                                            stringResource(
+                                                R.string.ai_settings_probe_fail,
+                                                probe.error?.message ?: "?",
+                                            )
+                                        },
+                                        container = if (probe.ok) {
+                                            successContainer
+                                        } else {
+                                            errorContainer
+                                        },
+                                    )
+                                },
+                            )
+                        }
+
+                        Spacer(Modifier.height(24.dp))
+                    }
+
+                    SectionRuleMiuix()
+
+                    // 底栏
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        TextButton(
+                            text = stringResource(R.string.ai_model_cancel),
+                            onClick = requestClose,
+                            enabled = !state.saving && !closing,
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp)
+                                .border(
+                                    1.dp,
+                                    colorScheme.onSurface.copy(alpha = 0.16f),
+                                    RoundedCornerShape(Radii.Control),
+                                ),
+                        )
+                        Button(
+                            onClick = { if (!closing) onSave() },
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp),
+                            enabled = !state.saving && !closing,
+                            colors = ButtonDefaults.buttonColorsPrimary(),
+                        ) {
+                            if (state.saving) {
+                                InfiniteProgressIndicator(
+                                    modifier = Modifier.size(16.dp),
+                                    color = colorScheme.onPrimary,
+                                )
+                                Spacer(Modifier.width(8.dp))
+                            }
+                            Text(
+                                if (state.saving) {
+                                    stringResource(R.string.ai_model_saving)
+                                } else if (draft.isNew) {
+                                    stringResource(R.string.ai_model_editor_create)
+                                } else {
+                                    stringResource(R.string.ai_model_save)
+                                },
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** 两段等宽页签：选中指示器用弹簧滑动，文字颜色渐变。 */
+@Composable
+private fun ProviderEditorTabsMiuix(
+    selected: ProviderEditorTab,
+    enabled: Boolean,
+    onSelect: (ProviderEditorTab) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val motion = LocalMotionScale.current
+    val tabs = listOf(
+        ProviderEditorTab.PRESET to stringResource(R.string.ai_model_preset_tab),
+        ProviderEditorTab.CUSTOM to stringResource(R.string.ai_model_custom_tab),
+    )
+    Box(
+        modifier = modifier
+            .height(44.dp)
+            .clip(RoundedCornerShape(Radii.Card))
+            .background(colorScheme.surfaceVariant.copy(alpha = 0.55f))
+            .padding(4.dp),
+    ) {
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            val gap = 4.dp
+            val tabWidth = (maxWidth - gap) / 2
+            val selectedIndex = if (selected == ProviderEditorTab.PRESET) 0 else 1
+            val indicatorOffset by animateDpAsState(
+                targetValue = if (selectedIndex == 0) 0.dp else tabWidth + gap,
+                animationSpec = Motions.standard<Dp>().withMotionScale(motion),
+                label = "providerEditorTabIndicator",
+            )
+            Box(
+                modifier = Modifier
+                    .width(tabWidth)
+                    .fillMaxHeight()
+                    .offset(x = indicatorOffset)
+                    .clip(RoundedCornerShape(Radii.Control))
+                    .background(colorScheme.primary),
+            )
+            Row(Modifier.fillMaxSize()) {
+                tabs.forEachIndexed { index, (tab, label) ->
+                    val isSelected = selected == tab
+                    val labelColor by animateColorAsState(
+                        targetValue = if (isSelected) {
+                            colorScheme.onPrimary
+                        } else {
+                            colorScheme.onSurfaceVariantSummary
+                        },
+                        animationSpec = Motions.micro<Color>().withMotionScale(motion),
+                        label = "providerEditorTabLabel",
+                    )
+                    PressableBox(
+                        onClick = { onSelect(tab) },
+                        enabled = enabled,
+                        shape = RoundedCornerShape(Radii.Control),
+                        highlightColor = colorScheme.primary.copy(alpha = 0.10f),
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .semantics {
+                                role = Role.Tab
+                                this.selected = isSelected
+                            },
+                    ) {
+                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            Text(
+                                text = label,
+                                fontSize = 13.sp,
+                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                                color = labelColor,
+                            )
+                        }
+                    }
+                    if (index == 0) Spacer(Modifier.width(gap))
+                }
+            }
+        }
+    }
+}
+
+/** 分组卡片：统一标题 / 说明 / 右上角操作槽 / 内边距。 */
+@Composable
+private fun EditorCardMiuix(
+    title: String,
+    description: String? = null,
+    trailing: (@Composable () -> Unit)? = null,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    Card(modifier = Modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = title,
+                    fontSize = 14.sp,
                     fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.weight(1f),
                 )
-                IconButton(onClick = onDismiss) {
-                    Icon(
-                        Icons.Rounded.Close,
-                        contentDescription = stringResource(R.string.ai_close),
-                        tint = colorScheme.onSurfaceVariantSummary,
-                        modifier = Modifier.size(18.dp),
-                    )
-                }
+                trailing?.invoke()
             }
-
-            // 页签
-            Row(
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                listOf(
-                    ProviderEditorTab.PRESET to stringResource(R.string.ai_model_preset_tab),
-                    ProviderEditorTab.CUSTOM to stringResource(R.string.ai_model_custom_tab),
-                ).forEach { (tab, label) ->
-                    TabPillMiuix(
-                        text = label,
-                        selected = draft.tab == tab,
-                        onClick = { onTab(tab) },
-                    )
-                }
-            }
-            SectionRuleMiuix()
-
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 16.dp),
-            ) {
-                Spacer(Modifier.height(16.dp))
+            if (description != null) {
+                Spacer(Modifier.height(4.dp))
                 Text(
-                    if (draft.tab == ProviderEditorTab.PRESET) {
-                        "从内置目录中选择 OpenAI、Anthropic、Kimi 等提供商，填入其 API 密钥即可使用。"
-                    } else {
-                        "连接中转站、自部署服务或其他兼容 OpenAI / Anthropic / Gemini 协议的接口，需填写 API 地址、协议和模型。"
-                    },
+                    text = description,
                     fontSize = 11.sp,
                     lineHeight = 16.sp,
                     color = colorScheme.onSurfaceVariantSummary,
                 )
-                Spacer(Modifier.height(18.dp))
-
-                if (draft.tab == ProviderEditorTab.PRESET) {
-                    EditorLabelMiuix("提供商")
-                    Spacer(Modifier.height(8.dp))
-                    Row(
-                        modifier = Modifier.horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        AiPreset.entries.filter { it != AiPreset.CUSTOM }.forEach { preset ->
-                            ChipMiuix(
-                                text = preset.label,
-                                selected = draft.preset == preset,
-                                onClick = { onPreset(preset) },
-                            )
-                        }
-                    }
-                    Spacer(Modifier.height(6.dp))
-                    TextButton(
-                        text = if (advanced) "▾ 自定义设置" else "▸ 自定义设置",
-                        onClick = { advanced = !advanced },
-                    )
-                    if (advanced) {
-                        EditorFieldMiuix(
-                            label = stringResource(R.string.ai_model_name),
-                            value = draft.name,
-                            onValueChange = onName,
-                        )
-                        Spacer(Modifier.height(14.dp))
-                        EditorFieldMiuix(
-                            label = "API 地址",
-                            value = draft.baseUrl,
-                            onValueChange = onBaseUrl,
-                        )
-                    }
-                } else {
-                    EditorFieldMiuix(
-                        label = stringResource(R.string.ai_model_name),
-                        value = draft.name,
-                        onValueChange = onName,
-                    )
-                    Spacer(Modifier.height(14.dp))
-                    EditorFieldMiuix(
-                        label = "API 地址",
-                        value = draft.baseUrl,
-                        onValueChange = onBaseUrl,
-                    )
-                    Spacer(Modifier.height(14.dp))
-                    EditorLabelMiuix("API 协议")
-                    Spacer(Modifier.height(8.dp))
-                    Row(
-                        modifier = Modifier.horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        AiProtocol.entries.forEach { protocol ->
-                            ChipMiuix(
-                                text = protocol.label,
-                                selected = draft.protocol == protocol,
-                                onClick = { onProtocol(protocol) },
-                            )
-                        }
-                    }
-                }
-
-                // ── API 密钥 ──────────────────────────────────────────────
-                Spacer(Modifier.height(28.dp))
-                SectionRuleMiuix()
-                Spacer(Modifier.height(20.dp))
-                EditorLabelMiuix(stringResource(R.string.ai_model_provider_key))
-                Spacer(Modifier.height(8.dp))
-                TextField(
-                    value = draft.keyInput,
-                    onValueChange = onKey,
-                    modifier = Modifier.fillMaxWidth(),
-                    maxLines = 1,
-                    visualTransformation = if (showKey) {
-                        VisualTransformation.None
-                    } else {
-                        PasswordVisualTransformation()
-                    },
-                    trailingIcon = {
-                        IconButton(onClick = { showKey = !showKey }) {
-                            Icon(
-                                imageVector = if (showKey) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
-                                contentDescription = null,
-                                tint = colorScheme.onSurfaceVariantSummary,
-                                modifier = Modifier.size(18.dp),
-                            )
-                        }
-                    },
-                )
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    draft.keyMasked?.let { stringResource(R.string.ai_model_key_saved, it) }
-                        ?: stringResource(R.string.ai_settings_not_saved),
-                    fontSize = 10.sp,
-                    color = if (draft.keyMasked != null) colorScheme.onSurfaceVariantSummary else colorScheme.error,
-                )
-
-                // ── 模型目录 ──────────────────────────────────────────────
-                Spacer(Modifier.height(28.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        stringResource(R.string.ai_model_catalog),
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.weight(1f),
-                    )
-                    TextButton(
-                        text = if (state.fetchingModels) {
-                            stringResource(R.string.ai_settings_fetching)
-                        } else {
-                            stringResource(R.string.ai_settings_fetch_models)
-                        },
-                        onClick = onFetchModels,
-                        enabled = !state.fetchingModels,
-                    )
-                }
-                Text(
-                    if (state.models.isEmpty()) {
-                        stringResource(R.string.ai_model_catalog_empty)
-                    } else {
-                        "已获取 ${state.models.size} 个模型，已自动加入下方列表"
-                    },
-                    fontSize = 10.sp,
-                    color = colorScheme.onSurfaceVariantSummary,
-                )
-                state.modelsError?.let {
-                    Spacer(Modifier.height(4.dp))
-                    Text(it, fontSize = 10.sp, color = colorScheme.error)
-                }
-                Spacer(Modifier.height(12.dp))
-
-                if (draft.models.isEmpty()) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(Radii.Control))
-                            .dashedBorder(colorScheme.onSurface.copy(alpha = 0.18f))
-                            .padding(vertical = 18.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            stringResource(R.string.ai_model_catalog_empty),
-                            fontSize = 10.sp,
-                            color = colorScheme.onSurfaceVariantSummary,
-                        )
-                    }
-                    Spacer(Modifier.height(12.dp))
-                } else {
-                    draft.models.forEach { entry ->
-                        ModelRowEditorMiuix(
-                            entry = entry,
-                            onUpdate = onUpdateModel,
-                            onDelete = { onDeleteModel(entry.id) },
-                        )
-                        Spacer(Modifier.height(12.dp))
-                    }
-                }
-                DashedAddButtonMiuix(stringResource(R.string.ai_model_new), onAddModel)
-
-                // ── 连接测试 ──────────────────────────────────────────────
-                Spacer(Modifier.height(28.dp))
-                SectionRuleMiuix()
-                Spacer(Modifier.height(20.dp))
-                Text("连接测试", fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                Spacer(Modifier.height(4.dp))
-                InlineTextButton(
-                    text = if (state.testing) {
-                        stringResource(R.string.ai_settings_testing)
-                    } else {
-                        stringResource(R.string.ai_settings_test)
-                    },
-                    onClick = onTestConnection,
-                )
-                state.error?.let { error ->
-                    ProbeNoticeMiuix(text = error, container = SafeColors.statusColors(SafeColors.StatusTone.ERROR).container)
-                }
-                state.probe?.let { probe ->
-                    ProbeNoticeMiuix(
-                        text = if (probe.ok) {
-                            stringResource(R.string.ai_settings_probe_ok, probe.latencyMs.toInt())
-                        } else {
-                            stringResource(R.string.ai_settings_probe_fail, probe.error?.message ?: "?")
-                        },
-                        container = if (probe.ok) {
-                            SafeColors.statusColors(SafeColors.StatusTone.SUCCESS).container
-                        } else {
-                            SafeColors.statusColors(SafeColors.StatusTone.ERROR).container
-                        },
-                    )
-                }
-                Spacer(Modifier.height(32.dp))
             }
+            Spacer(Modifier.height(12.dp))
+            content()
+        }
+    }
+}
 
-            SectionRuleMiuix()
+/** 页签内容快照：只有 tab 变化才播过渡，输入时仅更新文字。 */
+private data class ProviderConnectionContent(
+    val tab: ProviderEditorTab,
+    val preset: AiPreset,
+    val protocol: AiProtocol,
+    val name: String,
+    val baseUrl: String,
+)
+
+/** 卡片 A：预设 / 自定义两套连接表单，内容随页签切换。 */
+@Composable
+private fun ProviderConnectionCardMiuix(
+    tab: ProviderEditorTab,
+    selectedPreset: AiPreset,
+    selectedProtocol: AiProtocol,
+    name: String,
+    baseUrl: String,
+    advanced: Boolean,
+    onAdvancedChange: (Boolean) -> Unit,
+    onPreset: (AiPreset) -> Unit,
+    onProtocol: (AiProtocol) -> Unit,
+    onName: (String) -> Unit,
+    onBaseUrl: (String) -> Unit,
+    enabled: Boolean,
+) {
+    val motion = LocalMotionScale.current
+    val expandSpec = Motions.standard<IntSize>().withMotionScale(motion)
+    val fadeInSpec = Motions.standard<Float>().withMotionScale(motion)
+    val fadeOutSpec = Motions.exit<Float>().withMotionScale(motion)
+    EditorCardMiuix(
+        title = if (tab == ProviderEditorTab.PRESET) {
+            "提供商"
+        } else {
+            stringResource(R.string.ai_model_custom_tab)
+        },
+        description = if (tab == ProviderEditorTab.PRESET) {
+            "从内置目录中选择 OpenAI、Anthropic、Kimi 等提供商，填入其 API 密钥即可使用。"
+        } else {
+            "连接中转站、自部署服务或其他兼容 OpenAI / Anthropic / Gemini 协议的接口，需填写 API 地址、协议和模型。"
+        },
+    ) {
+        if (tab == ProviderEditorTab.PRESET) {
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                TextButton(
-                    text = stringResource(R.string.ai_model_cancel),
-                    onClick = onDismiss,
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(48.dp)
-                        .border(
-                            1.dp,
-                            colorScheme.onSurface.copy(alpha = 0.16f),
-                            RoundedCornerShape(12.dp),
-                        ),
-                )
-                Button(
-                    onClick = onSave,
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(48.dp),
-                    enabled = !state.saving,
-                    colors = ButtonDefaults.buttonColorsPrimary(),
-                ) {
-                    Text(
-                        if (state.saving) {
-                            stringResource(R.string.ai_model_saving)
-                        } else if (draft.isNew) {
-                            stringResource(R.string.ai_model_editor_create)
-                        } else {
-                            stringResource(R.string.ai_model_save)
-                        },
+                AiPreset.entries.filter { it != AiPreset.CUSTOM }.forEach { preset ->
+                    ChipMiuix(
+                        text = preset.label,
+                        selected = selectedPreset == preset,
+                        onClick = { if (enabled) onPreset(preset) },
                     )
                 }
             }
+            Spacer(Modifier.height(6.dp))
+            CollapsibleEditorRowMiuix(
+                label = "自定义设置",
+                expanded = advanced,
+                enabled = enabled,
+                onClick = { onAdvancedChange(!advanced) },
+            )
+            AnimatedVisibility(
+                visible = advanced,
+                enter = expandVertically(animationSpec = expandSpec) +
+                    fadeIn(animationSpec = fadeInSpec),
+                exit = shrinkVertically(animationSpec = expandSpec) +
+                    fadeOut(animationSpec = fadeOutSpec),
+            ) {
+                Column(Modifier.padding(top = 10.dp)) {
+                    EditorFieldMiuix(stringResource(R.string.ai_model_name), name, onName)
+                    Spacer(Modifier.height(12.dp))
+                    EditorFieldMiuix("API 地址", baseUrl, onBaseUrl)
+                }
+            }
+        } else {
+            EditorFieldMiuix(stringResource(R.string.ai_model_name), name, onName)
+            Spacer(Modifier.height(12.dp))
+            EditorFieldMiuix("API 地址", baseUrl, onBaseUrl)
+            Spacer(Modifier.height(14.dp))
+            EditorLabelMiuix("API 协议")
+            Spacer(Modifier.height(8.dp))
+            Row(
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                AiProtocol.entries.forEach { protocol ->
+                    ChipMiuix(
+                        text = protocol.label,
+                        selected = selectedProtocol == protocol,
+                        onClick = { if (enabled) onProtocol(protocol) },
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** 「自定义设置」折叠行：arrow-right 旋转 90° 表示展开。 */
+@Composable
+private fun CollapsibleEditorRowMiuix(
+    label: String,
+    expanded: Boolean,
+    enabled: Boolean,
+    onClick: () -> Unit,
+) {
+    val motion = LocalMotionScale.current
+    val rotation by animateFloatAsState(
+        targetValue = if (expanded) 90f else 0f,
+        animationSpec = Motions.micro<Float>().withMotionScale(motion),
+        label = "editorSectionChevron",
+    )
+    PressableBox(
+        onClick = { if (enabled) onClick() },
+        enabled = enabled,
+        shape = RoundedCornerShape(Radii.Control),
+        highlightColor = colorScheme.primary.copy(alpha = 0.08f),
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(40.dp)
+            .semantics { role = Role.Button },
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = label,
+                fontSize = 12.sp,
+                color = colorScheme.onSurfaceVariantSummary,
+                modifier = Modifier.weight(1f),
+            )
+            Icon(
+                Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                contentDescription = null,
+                tint = colorScheme.onSurfaceVariantSummary,
+                modifier = Modifier
+                    .size(18.dp)
+                    .rotate(rotation),
+            )
+        }
+    }
+}
+
+/** 带出现/消失动画的提示快照；退出时保留旧文案，避免文字先消失再收缩。 */
+private data class EditorNotice(val text: String, val container: Color)
+
+@Composable
+private fun EditorNoticeMiuix(notice: EditorNotice?) {
+    val motion = LocalMotionScale.current
+    val enterSize = Motions.standard<IntSize>().withMotionScale(motion)
+    val enterFade = Motions.standard<Float>().withMotionScale(motion)
+    val exitFade = Motions.exit<Float>().withMotionScale(motion)
+    AnimatedContent(
+        targetState = notice,
+        modifier = Modifier.fillMaxWidth(),
+        transitionSpec = {
+            ContentTransform(
+                expandVertically(animationSpec = enterSize) + fadeIn(animationSpec = enterFade),
+                shrinkVertically(animationSpec = enterSize) + fadeOut(animationSpec = exitFade),
+                0f,
+                SizeTransform(clip = false, sizeAnimationSpec = { _, _ -> enterSize }),
+            )
+        },
+        label = "editorNotice",
+    ) { current ->
+        if (current != null) {
+            Spacer(Modifier.height(8.dp))
+            ProbeNoticeMiuix(current.text, current.container)
         }
     }
 }
@@ -850,12 +1317,12 @@ private fun ModelRowEditorMiuix(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .background(colorScheme.surfaceVariant.copy(alpha = 0.35f))
+            .clip(RoundedCornerShape(Radii.Control))
+            .background(colorScheme.surface)
             .border(
                 1.dp,
                 colorScheme.onSurface.copy(alpha = 0.08f),
-                RoundedCornerShape(12.dp),
+                RoundedCornerShape(Radii.Control),
             )
             .padding(12.dp),
     ) {
@@ -1005,59 +1472,77 @@ private fun SectionRuleMiuix() {
 /** 虚线「添加模型」按钮。 */
 @Composable
 private fun DashedAddButtonMiuix(text: String, onClick: () -> Unit) {
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(Radii.Control))
-            .dashedBorder(colorScheme.onSurface.copy(alpha = 0.24f))
-            .clickable(onClick = onClick)
-            .padding(vertical = 14.dp),
-        contentAlignment = Alignment.Center,
+    PressableBox(
+        onClick = onClick,
+        shape = RoundedCornerShape(Radii.Control),
+        highlightColor = colorScheme.primary.copy(alpha = 0.08f),
+        modifier = Modifier.fillMaxWidth(),
     ) {
-        Text(text, fontSize = 12.sp, color = colorScheme.primary)
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(Radii.Control))
+                .dashedBorder(colorScheme.onSurface.copy(alpha = 0.24f))
+                .padding(vertical = 14.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    Icons.Rounded.Add,
+                    contentDescription = null,
+                    tint = colorScheme.primary,
+                    modifier = Modifier.size(16.dp),
+                )
+                Spacer(Modifier.width(6.dp))
+                Text(text, fontSize = 12.sp, color = colorScheme.primary)
+            }
+        }
     }
-}
-
-/** 编辑器里的分段页签 / 推理等级选项。 */
-@Composable
-private fun TabPillMiuix(text: String, selected: Boolean, onClick: () -> Unit) {
-    Text(
-        text = text,
-        fontSize = 12.sp,
-        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-        color = if (selected) colorScheme.onPrimary else colorScheme.onSurface,
-        modifier = Modifier
-            .clip(RoundedCornerShape(10.dp))
-            .background(
-                if (selected) colorScheme.primary else colorScheme.surfaceVariant,
-                RoundedCornerShape(10.dp),
-            )
-            .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 9.dp),
-    )
 }
 
 @Composable
 private fun ChipMiuix(text: String, selected: Boolean, onClick: () -> Unit) {
-    // A8 整改：选中态加 1dp primary 边框 + ripple 反馈，可点击性更明确
-    Text(
-        text = text,
-        fontSize = 12.sp,
-        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-        color = if (selected) colorScheme.onPrimary else colorScheme.onSurface,
-        modifier = Modifier
-            .clip(RoundedCornerShape(50))
-            .background(
-                if (selected) colorScheme.primary else colorScheme.surfaceVariant,
-                RoundedCornerShape(50),
-            )
-            .then(
-                if (selected) Modifier.border(1.dp, colorScheme.onPrimary.copy(alpha = 0.5f), RoundedCornerShape(50))
-                else Modifier
-            )
-            .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 8.dp),
+    val motion = LocalMotionScale.current
+    val shape = RoundedCornerShape(50)
+    val background by animateColorAsState(
+        targetValue = if (selected) colorScheme.primary else colorScheme.surfaceVariant,
+        animationSpec = Motions.micro<Color>().withMotionScale(motion),
+        label = "chipBackground",
     )
+    val contentColor by animateColorAsState(
+        targetValue = if (selected) colorScheme.onPrimary else colorScheme.onSurface,
+        animationSpec = Motions.micro<Color>().withMotionScale(motion),
+        label = "chipContent",
+    )
+    val borderAlpha by animateFloatAsState(
+        targetValue = if (selected) 0.5f else 0f,
+        animationSpec = Motions.micro<Float>().withMotionScale(motion),
+        label = "chipBorder",
+    )
+    PressableBox(
+        onClick = onClick,
+        shape = shape,
+        highlightColor = colorScheme.primary.copy(alpha = 0.08f),
+        modifier = Modifier.semantics {
+            role = Role.Button
+            this.selected = selected
+        },
+    ) {
+        Box(
+            modifier = Modifier
+                .background(background, shape)
+                .border(1.dp, colorScheme.onPrimary.copy(alpha = borderAlpha), shape)
+                .padding(horizontal = 14.dp, vertical = 9.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = text,
+                fontSize = 12.sp,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                color = contentColor,
+            )
+        }
+    }
 }
 
 /** B3：探针/反馈信息条，用状态色容器包裹（替代裸文本堆在页尾）。 */

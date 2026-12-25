@@ -1,6 +1,8 @@
 package com.example.hamkit.ui.theme
 
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.FiniteAnimationSpec
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -60,3 +62,11 @@ object Motions {
 enum class MotionScale { STANDARD, FAST, OFF }
 
 val LocalMotionScale = staticCompositionLocalOf { MotionScale.STANDARD }
+
+/**
+ * 按用户动效档位降级动画：关闭档直接瞬移，避免动画残留但功能仍完整。
+ *
+ * 只处理 OFF；FAST 继续沿用 [Motions] 里的曲线，保证业务代码仍不裸写数值。
+ */
+fun <T> FiniteAnimationSpec<T>.withMotionScale(scale: MotionScale): FiniteAnimationSpec<T> =
+    if (scale == MotionScale.OFF) snap() else this

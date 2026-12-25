@@ -27,7 +27,9 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.IntSize
+import com.example.hamkit.ui.theme.LocalMotionScale
 import com.example.hamkit.ui.theme.Motions
+import com.example.hamkit.ui.theme.withMotionScale
 
 /**
  * 按压反馈容器：按压缩放（0.96 回弹）+ 触点径向高光跟随指尖。
@@ -45,9 +47,11 @@ fun PressableBox(
 ) {
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
+    val motion = LocalMotionScale.current
     val scale by animateFloatAsState(
         targetValue = if (pressed) 0.96f else 1f,
-        animationSpec = Motions.press(),
+        // 动效关闭档下按压反馈直接瞬移
+        animationSpec = Motions.press<Float>().withMotionScale(motion),
         label = "pressScale",
     )
     var size by remember { mutableStateOf(IntSize.Zero) }
