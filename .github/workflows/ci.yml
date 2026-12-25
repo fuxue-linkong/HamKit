@@ -207,11 +207,32 @@ jobs:
           set -o pipefail
           EXTRA_ARGS=()
           if [ -n "${{ steps.build_number.outputs.number }}" ]; then
-            EXTRA_ARGS+=("-PhamkitBuildNumber=${{ steps.build_number.outputs.number }}")
+            EXTRA_ARGS+=("-Phamkit.buildNumber=${{ steps.build_number.outputs.number }}")
           fi
           ./gradlew assembleRelease \
             --console=plain \
             --stacktrace "${EXTRA_ARGS[@]}" 2>&1 | tee build.log
+
+      # 发布构建版前先核对 APK 内实际版本，避免 Gradle 属性未生效却带着错误版本号发布
+      - name: Verify APK version metadata
+        id: version_check
+        if: github.ref == 'refs/heads/miuix' && steps.build.outcome == 'success' && steps.build_number.outputs.number != ''
+        run: |
+          set -euo pipefail
+          META=$(find app/build/outputs/apk -name "output-metadata.json" -type f | head -1)
+          if [ -z "$META" ] || [ ! -f "$META" ]; then
+            echo "::error::未找到 output-metadata.json，无法校验 APK 版本"
+            exit 1
+          fi
+          ACTUAL_NAME=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["elements"][0]["versionName"])' "$META")
+          ACTUAL_CODE=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["elements"][0]["versionCode"])' "$META")
+          EXPECTED_NAME="${{ steps.build_number.outputs.version }}"
+          EXPECTED_CODE="${{ steps.build_number.outputs.code }}"
+          if [ "$ACTUAL_NAME" != "$EXPECTED_NAME" ] || [ "$ACTUAL_CODE" != "$EXPECTED_CODE" ]; then
+            echo "::error::APK 版本与构建号不一致：期望 ${EXPECTED_NAME} (${EXPECTED_CODE})，实际 ${ACTUAL_NAME} (${ACTUAL_CODE})"
+            exit 1
+          fi
+          echo "APK 版本校验通过：${ACTUAL_NAME} (${ACTUAL_CODE})"
 
       # 列出实际生成的 APK 路径（lsplugin.apksign 等插件可能重命名/移动 APK）
       - name: List generated APK files
