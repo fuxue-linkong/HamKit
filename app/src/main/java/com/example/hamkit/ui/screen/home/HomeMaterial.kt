@@ -50,6 +50,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
@@ -190,7 +191,8 @@ private fun HomeHeaderMaterial(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 8.dp)
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(HOME_CARD_ITEM_SPACING_DP.dp)
             ) {
                 val timeColor = if (hasBackground) {
                     whiteText
@@ -201,7 +203,9 @@ private fun HomeHeaderMaterial(
 
                 // 等宽数字：避免不同字宽导致时间数字间隔不齐
                 val clockStyle = LocalTextStyle.current.copy(
-                    fontFeatureSettings = CLOCK_TABULAR_FIGURES
+                    fontFeatureSettings = CLOCK_TABULAR_FIGURES,
+                    lineHeight = CLOCK_LINE_HEIGHT_EM.em,
+                    lineHeightStyle = compactCenteredLineHeightStyle
                 )
                 // 本地时间
                 Text(
@@ -216,9 +220,7 @@ private fun HomeHeaderMaterial(
                     fontSize = UTC_TIME_FONT_SIZE.sp,
                     color = secondaryColor,
                     style = clockStyle,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 2.dp)
+                    modifier = Modifier.fillMaxWidth()
                 )
                 // 天气内容：禁用自带背景，复用本卡背景，注入 Material 主题色
                 WeatherCardMaterial(
@@ -239,9 +241,7 @@ private fun HomeHeaderMaterial(
                 DailyQuoteScroller(
                     quote = state.dailyQuote,
                     contentColor = if (hasBackground) whiteTextDim else secondaryColor,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 4.dp)
+                    modifier = Modifier.fillMaxWidth()
                 )
             }
         }
@@ -474,4 +474,3 @@ private fun QsoLogEntryCard(onClick: () -> Unit) {
         }
     }
 }
-
