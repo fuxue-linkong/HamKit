@@ -50,14 +50,12 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -99,15 +97,12 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
@@ -216,8 +211,6 @@ fun QsoLogScreenMaterial(
         }
     }
     var showCustomRangeDialog by remember { mutableStateOf(false) }
-    var showCallsignFilterDialog by remember { mutableStateOf(false) }
-
     // CreateDocument 往返期间记住导出参数（mimeType 在 launcher 构造时已固定）
     var pendingFormat by remember { mutableStateOf(QsoExportFormat.ADIF) }
     var pendingScope by remember { mutableStateOf(QsoExportScope.FILTERED) }
@@ -404,10 +397,10 @@ fun QsoLogScreenMaterial(
             state = listState,
             modifier = Modifier
                 .fillMaxSize()
-                // 边到边下 IME inset 需在 Compose 层消费：
-                // 呼号输入已移到独立弹窗；这里保留 IME 适配，避免后续在列表内加输入时重复踩坑
+                // 边到边下 IME inset 需在 Compose 层消费：这里只做底部避让。
+                // 不用 imeNestedScroll：IME 隐藏时它会响应「显示方向」的滑动主动拉起键盘，
+                // 导致纯滑动列表就弹出输入法（与列表里有没有输入框无关）。
                 .imePadding()
-                .imeNestedScroll()
                 .nestedScroll(scrollBehavior.nestedScrollConnection),
             contentPadding = PaddingValues(
                 start = 16.dp,
@@ -432,9 +425,17 @@ fun QsoLogScreenMaterial(
                     )
                 ) {
                     Column(Modifier.padding(12.dp)) {
-                        QsoCallsignFilterRowMaterial(
+                        OutlinedTextField(
                             value = uiState.filterCallsign,
-                            onClick = { showCallsignFilterDialog = true },
+                            onValueChange = { value ->
+                                viewModel.setFilterCallsign(
+                                    value.uppercase().filter { it.isLetterOrDigit() }.take(12)
+                                )
+                            },
+                            label = { Text(stringResource(R.string.qso_log_filter_callsign)) },
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii),
                         )
                         Spacer(Modifier.height(4.dp))
                         QsoDropdownFieldMaterial(
@@ -618,22 +619,6 @@ fun QsoLogScreenMaterial(
                 viewModel.deleteRecord(record)
                 editingRecord = null
             } },
-        )
-    }
-
-    // ── 呼号筛选弹窗 ──
-    if (showCallsignFilterDialog) {
-        QsoCallsignFilterDialogMaterial(
-            initialValue = uiState.filterCallsign,
-            onDismiss = {
-                showCallsignFilterDialog = false
-            },
-            onConfirm = { value ->
-                if (value != uiState.filterCallsign) {
-                    viewModel.setFilterCallsign(value)
-                }
-                showCallsignFilterDialog = false
-            },
         )
     }
 
@@ -1162,90 +1147,6 @@ private fun QsoEditDialogMaterial(
                 TextButton(onClick = onDismiss) {
                     Text(stringResource(android.R.string.cancel))
                 }
-            }
-        },
-    )
-}
-
-/** 呼号筛选摘要行：列表内不再放可编辑输入框，点按进入独立弹窗编辑。 */
-@Composable
-private fun QsoCallsignFilterRowMaterial(
-    value: String,
-    onClick: () -> Unit,
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .semantics { role = Role.Button }
-            .clickable(onClick = onClick)
-            .padding(horizontal = 4.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(Modifier.weight(1f)) {
-            Text(
-                stringResource(R.string.qso_log_filter_callsign),
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Spacer(Modifier.height(2.dp))
-            Text(
-                value.ifBlank { stringResource(R.string.qso_log_filter_unset) },
-                style = MaterialTheme.typography.bodyMedium,
-                color = if (value.isBlank()) {
-                    MaterialTheme.colorScheme.onSurfaceVariant
-                } else {
-                    MaterialTheme.colorScheme.onSurface
-                },
-            )
-        }
-        Icon(
-            Icons.Rounded.Search,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(18.dp),
-        )
-    }
-}
-
-/** 呼号筛选编辑弹窗：草稿确认后才应用，不自动弹键盘。 */
-@Composable
-private fun QsoCallsignFilterDialogMaterial(
-    initialValue: String,
-    onDismiss: () -> Unit,
-    onConfirm: (String) -> Unit,
-) {
-    var draft by remember { mutableStateOf(initialValue) }
-    fun sanitize(raw: String): String =
-        raw.uppercase().filter { it.isLetterOrDigit() }.take(12)
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.qso_log_filter_callsign)) },
-        text = {
-            QsoLogImeGuard()
-            OutlinedTextField(
-                value = draft,
-                onValueChange = { draft = sanitize(it) },
-                label = { Text(stringResource(R.string.qso_log_field_callsign)) },
-                modifier = Modifier.fillMaxWidth(),
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(
-                    keyboardType = KeyboardType.Ascii,
-                    imeAction = ImeAction.Done,
-                ),
-                keyboardActions = KeyboardActions(
-                    onDone = { onConfirm(draft) },
-                ),
-            )
-        },
-        confirmButton = {
-            TextButton(onClick = { onConfirm(draft) }) {
-                Text(stringResource(R.string.qso_log_time_custom_confirm))
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(stringResource(android.R.string.cancel))
             }
         },
     )
