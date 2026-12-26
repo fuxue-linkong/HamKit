@@ -338,16 +338,26 @@ jobs:
             exit 1
           fi
           SHA256=$(sha256sum "$APK_PATH" | awk '{print $1}')
+          # 本次构建对应的提交标题/说明，作为「更新内容」放进公告
+          COMMIT_TITLE=$(git log -1 --pretty=%s "$GITHUB_SHA")
+          COMMIT_BODY=$(git log -1 --pretty=%b "$GITHUB_SHA")
           NOTES=$(mktemp)
-          cat > "$NOTES" <<EOF
-          自动构建版，可能不稳定。安装前请确认签名与正式版一致。
-
-          Version: ${VERSION} (${CODE})
-          SHA-256: ${SHA256}
-          Commit: ${GITHUB_SHA}
-          Branch: ${GITHUB_REF_NAME}
-          Built: $(date -u '+%Y-%m-%d %H:%M:%S UTC')
-          EOF
+          {
+            echo "自动构建版，可能不稳定。安装前请确认签名与正式版一致。"
+            echo
+            echo "更新内容："
+            echo "$COMMIT_TITLE"
+            if [ -n "$COMMIT_BODY" ]; then
+              echo
+              echo "$COMMIT_BODY"
+            fi
+            echo
+            echo "Version: ${VERSION} (${CODE})"
+            echo "SHA-256: ${SHA256}"
+            echo "Commit: ${GITHUB_SHA}"
+            echo "Branch: ${GITHUB_REF_NAME}"
+            echo "Built: $(date -u '+%Y-%m-%d %H:%M:%S UTC')"
+          } > "$NOTES"
           gh release create "build-${VERSION}" "$APK_PATH" \
             --prerelease \
             --title "HamKit 构建版 ${VERSION}" \
