@@ -16,8 +16,8 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.ZoneId
@@ -30,6 +30,11 @@ enum class QsoCallsignMatchMode {
 /** 时间范围筛选：四档预设 + 自定义区间（startMs..endMs 毫秒时间戳，闭区间） */
 enum class QsoTimeRange {
     ALL, TODAY, LAST_7_DAYS, LAST_30_DAYS, CUSTOM,
+}
+
+/** 导出范围：当前筛选结果 / 全部记录 / 多选选中的记录 */
+enum class QsoExportScope {
+    FILTERED, ALL, SELECTED,
 }
 
 data class QsoLogUiState(
@@ -45,18 +50,30 @@ data class QsoLogUiState(
     val callsignMatchMode: QsoCallsignMatchMode = QsoCallsignMatchMode.PREFIX,
     /** 自定义时间范围（CUSTOM 档生效）；null = 未设置 */
     val customRange: Pair<Long, Long>? = null,
+    /** 当前多选的记录 id 集合（已与可见的筛选结果求交集） */
+    val selectedIds: Set<Long> = emptySet(),
 )
 
 /**
- * 删除流程的待撤销状态：记录已从列表移除并进缓冲，10 秒内可撤销。
+ * 删除流程的待撤销条目：记录已从列表移除并进缓冲，10 秒内可撤销。
  *
- * [callsign] 供 Snackbar 文案"已删除 XX"；null 表示当前没有待撤销的删除。
+ * [callsign] 供单条删除的 Snackbar 文案使用；批量删除时 UI 使用条目数。
  */
-data class QsoPendingDelete(
+data class QsoPendingDeleteItem(
     val bufferSeq: Long,
     val recordId: Long,
     val callsign: String,
 )
+
+/**
+ * 当前待撤销的删除操作：单条删除包含 1 项，批量删除包含 N 项。
+ * null（由持有方表达）表示当前没有待撤销操作。
+ */
+data class QsoPendingDelete(
+    val items: List<QsoPendingDeleteItem>,
+) {
+    val count: Int get() = items.size
+}
 
 /**
  * QSO 通联日志 ViewModel：筛选态 + 增删改 + 导出内容生成。
@@ -75,6 +92,9 @@ class QsoLogViewModel(application: Application) : AndroidViewModel(application) 
     /** 自定义时间范围（CUSTOM 档生效）；null = 未设置 */
     private val customRange = MutableStateFlow<Pair<Long, Long>?>(null)
 
+    /** 当前多选集合；写入前由 UI 保证只包含可见记录 */
+    private val selectedIds = MutableStateFlow<Set<Long>>(emptySet())
+
     /**
      * 已删除记录缓冲：删除先进缓冲 10 秒，期间可撤销，超时才真正落库删除。
      * 过期回调在 viewModelScope 内触发（超时任务也在该作用域）。
@@ -83,7 +103,11 @@ class QsoLogViewModel(application: Application) : AndroidViewModel(application) 
         scope = viewModelScope,
         onExpire = { record ->
             viewModelScope.launch { qsoStore.delete(record) }
-            _pendingDelete.value = null
+            // 只有当前待撤销操作里的记录到期才收起提示，避免旧操作误清新的待撤销状态。
+            // 注意不能让 pending 变成“非空但数量变化”，否则 UI 收集流会再弹一次 Snackbar。
+            _pendingDelete.update { pending ->
+                if (pending != null && pending.items.any { it.recordId == record.id }) null else pending
+            }
         },
     )
 
@@ -113,7 +137,7 @@ class QsoLogViewModel(application: Application) : AndroidViewModel(application) 
         ) { callsign, band, range, matchMode, custom ->
             FilterState(callsign, band, range, matchMode, custom)
         }.let { filterState ->
-            combine(qsoStore.records, filterState) { records, state ->
+            combine(qsoStore.records, filterState, selectedIds) { records, state, selected ->
                 allRecords = records
                 val filtered = records.filter { record ->
                     val query = state.callsign.trim().uppercase()
@@ -133,6 +157,7 @@ class QsoLogViewModel(application: Application) : AndroidViewModel(application) 
                     }
                     callsignMatch && bandMatch && timeMatch
                 }
+                val visibleIds = filtered.asSequence().map { it.id }.toHashSet()
                 QsoLogUiState(
                     records = filtered,
                     totalCount = records.size,
@@ -141,6 +166,7 @@ class QsoLogViewModel(application: Application) : AndroidViewModel(application) 
                     timeRange = state.range,
                     callsignMatchMode = state.matchMode,
                     customRange = state.customRange,
+                    selectedIds = selected.filterTo(HashSet()) { it in visibleIds },
                 )
             }
         }.stateIn(
@@ -155,6 +181,7 @@ class QsoLogViewModel(application: Application) : AndroidViewModel(application) 
         QsoLogEventTracker.log(
             QsoLogEvent.FilterCallsignChanged(value, QsoLogEventTracker.nextChangeCount("filter_callsign_changed"))
         )
+        clearSelection()
         filterCallsign.value = value
     }
 
@@ -162,6 +189,7 @@ class QsoLogViewModel(application: Application) : AndroidViewModel(application) 
         QsoLogEventTracker.log(
             QsoLogEvent.FilterBandChanged(band?.displayName, QsoLogEventTracker.nextChangeCount("filter_band_changed"))
         )
+        clearSelection()
         filterBand.value = band
     }
 
@@ -169,6 +197,7 @@ class QsoLogViewModel(application: Application) : AndroidViewModel(application) 
         QsoLogEventTracker.log(
             QsoLogEvent.FilterTimeChanged(range.name, QsoLogEventTracker.nextChangeCount("filter_time_changed"))
         )
+        clearSelection()
         timeRange.value = range
     }
 
@@ -184,6 +213,7 @@ class QsoLogViewModel(application: Application) : AndroidViewModel(application) 
                 QsoLogEventTracker.nextChangeCount("filter_time_changed")
             )
         )
+        clearSelection()
         customRange.value = startMs to endMs
         timeRange.value = QsoTimeRange.CUSTOM
     }
@@ -193,6 +223,7 @@ class QsoLogViewModel(application: Application) : AndroidViewModel(application) 
         QsoLogEventTracker.log(
             QsoLogEvent.FilterMatchModeChanged(mode.name, QsoLogEventTracker.nextChangeCount("filter_match_mode_changed"))
         )
+        clearSelection()
         callsignMatchMode.value = mode
     }
 
@@ -204,10 +235,64 @@ class QsoLogViewModel(application: Application) : AndroidViewModel(application) 
                 previousTimeRange = timeRange.value.name,
             )
         )
+        clearSelection()
         filterCallsign.value = ""
         filterBand.value = null
         timeRange.value = QsoTimeRange.ALL
         customRange.value = null
+    }
+
+    // ── 长按多选 ─────────────────────────────────────────────────────────
+
+    /** 长按某条记录进入多选：只选中该条。 */
+    fun startSelection(recordId: Long) {
+        selectedIds.value = setOf(recordId)
+    }
+
+    /** 多选模式下点按/长按卡片：切换该条选中；取消最后一条后集合为空，自动退出多选。 */
+    fun toggleSelection(recordId: Long) {
+        selectedIds.update { current ->
+            if (recordId in current) current - recordId else current + recordId
+        }
+    }
+
+    /** 全选当前可见记录（由 UI 传入筛选后的记录 id）。 */
+    fun selectAll(visibleIds: Set<Long>) {
+        selectedIds.value = visibleIds
+    }
+
+    fun clearSelection() {
+        if (selectedIds.value.isNotEmpty()) {
+            selectedIds.value = emptySet()
+        }
+    }
+
+    /**
+     * 删除当前选中的所有记录：立即落库并从列表消失，同时进入 10 秒撤销缓冲。
+     * 删除后清空选择；撤销不会恢复选择态。
+     */
+    fun deleteSelected() {
+        val ids = selectedIds.value
+        if (ids.isEmpty()) return
+        val targets = allRecords.filter { it.id in ids }
+        if (targets.isEmpty()) {
+            clearSelection()
+            return
+        }
+        targets.forEach { QsoLogEventTracker.log(QsoLogEvent.RecordDeleted(it.id)) }
+        // 立即清空选择：连续点击删除时第二次会直接返回，避免重复删除
+        selectedIds.value = emptySet()
+        viewModelScope.launch {
+            qsoStore.deleteByIds(targets.map { it.id })
+            val items = targets.map { record ->
+                QsoPendingDeleteItem(
+                    bufferSeq = deletedBuffer.buffer(record),
+                    recordId = record.id,
+                    callsign = record.callsign,
+                )
+            }
+            _pendingDelete.value = QsoPendingDelete(items)
+        }
     }
 
     fun addRecord(record: Ft8QsoRecord) {
@@ -235,10 +320,15 @@ class QsoLogViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch {
             qsoStore.delete(record)
             val seq = deletedBuffer.buffer(record)
+            selectedIds.update { it - record.id }
             _pendingDelete.value = QsoPendingDelete(
-                bufferSeq = seq,
-                recordId = record.id,
-                callsign = record.callsign,
+                items = listOf(
+                    QsoPendingDeleteItem(
+                        bufferSeq = seq,
+                        recordId = record.id,
+                        callsign = record.callsign,
+                    ),
+                ),
             )
         }
     }
@@ -249,10 +339,15 @@ class QsoLogViewModel(application: Application) : AndroidViewModel(application) 
      */
     fun undoDelete() {
         val pending = _pendingDelete.value ?: return
-        val restored = deletedBuffer.restore(pending.bufferSeq) ?: return
-        QsoLogEventTracker.log(QsoLogEvent.RecordDeleteUndone(restored.id))
+        val restored = pending.items.mapNotNull { item ->
+            deletedBuffer.restore(item.bufferSeq)?.also { record ->
+                QsoLogEventTracker.log(QsoLogEvent.RecordDeleteUndone(record.id))
+            }
+        }
         _pendingDelete.value = null
-        viewModelScope.launch { qsoStore.insert(restored) }
+        if (restored.isNotEmpty()) {
+            viewModelScope.launch { qsoStore.insertAll(restored) }
+        }
     }
 
     /** 清除待撤销提示（Snackbar 自动超时消失时由 UI 调用，记录已在缓冲中等待落库删除） */
@@ -263,15 +358,30 @@ class QsoLogViewModel(application: Application) : AndroidViewModel(application) 
     /** 测试辅助：当前缓冲中的记录数 */
     fun bufferedDeleteCount(): Int = deletedBuffer.bufferedRecords().size
 
-    /** 生成导出内容；[useFiltered] 为 true 时仅导出当前筛选结果 */
-    fun buildExport(format: QsoExportFormat, useFiltered: Boolean): String {
-        val source = if (useFiltered) uiState.value.records else allRecords
+    /** 生成导出内容；SELECTED 只导出当前多选中的记录。 */
+    fun buildExport(format: QsoExportFormat, scope: QsoExportScope): String {
+        val source = when (scope) {
+            QsoExportScope.FILTERED -> uiState.value.records
+            QsoExportScope.ALL -> allRecords
+            QsoExportScope.SELECTED -> allRecords.filter { it.id in selectedIds.value }
+        }
         return QsoExporter.export(source, format)
     }
 
     /** 导出记录条数（随导出范围联动，供空记录提示） */
+    fun exportCount(scope: QsoExportScope): Int = when (scope) {
+        QsoExportScope.FILTERED -> uiState.value.records.size
+        QsoExportScope.ALL -> allRecords.size
+        QsoExportScope.SELECTED -> allRecords.count { it.id in selectedIds.value }
+    }
+
+    /** 兼容旧调用：true = 当前筛选结果，false = 全部记录 */
+    fun buildExport(format: QsoExportFormat, useFiltered: Boolean): String =
+        buildExport(format, if (useFiltered) QsoExportScope.FILTERED else QsoExportScope.ALL)
+
+    /** 兼容旧调用：true = 当前筛选结果，false = 全部记录 */
     fun exportCount(useFiltered: Boolean): Int =
-        if (useFiltered) uiState.value.records.size else allRecords.size
+        exportCount(if (useFiltered) QsoExportScope.FILTERED else QsoExportScope.ALL)
 
     private fun startOfToday(): Long =
         LocalDate.now().atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()

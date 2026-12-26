@@ -61,6 +61,14 @@ interface QsoDao {
     @Query("DELETE FROM qso_records WHERE id = :id")
     suspend fun deleteById(id: Long)
 
+    /** 批量删除（多选删除）：一条 SQL 完成，避免逐条事务往返 */
+    @Query("DELETE FROM qso_records WHERE id IN (:ids)")
+    suspend fun deleteByIds(ids: List<Long>)
+
+    /** 批量恢复（多选删除撤销） */
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAll(records: List<QsoRecordEntity>): List<Long>
+
     @Query("SELECT * FROM qso_records ORDER BY qso_time DESC")
     fun getAll(): Flow<List<QsoRecordEntity>>
 
@@ -134,6 +142,17 @@ class QsoStore private constructor(
     suspend fun delete(record: Ft8QsoRecord) = dao.deleteById(record.id)
 
     suspend fun deleteById(id: Long) = dao.deleteById(id)
+
+    /** 批量删除；按 SQLite 变量上限分块，避免一次选中上千条时 IN 参数超限 */
+    suspend fun deleteByIds(ids: List<Long>) {
+        if (ids.isEmpty()) return
+        ids.chunked(500).forEach { chunk -> dao.deleteByIds(chunk) }
+    }
+
+    /** 批量写回（多选删除撤销）；调用方保证 records 非空 */
+    suspend fun insertAll(records: List<Ft8QsoRecord>) {
+        if (records.isNotEmpty()) dao.insertAll(records.map { it.toEntity() })
+    }
 
     suspend fun findRecentIncomplete(callsign: String, band: Ft8Band, since: Long): Ft8QsoRecord? =
         dao.findRecentIncomplete(callsign.trim().uppercase(), band.name, since)?.toModel()
