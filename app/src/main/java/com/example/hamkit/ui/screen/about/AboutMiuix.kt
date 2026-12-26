@@ -5,6 +5,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -22,7 +23,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
@@ -41,11 +41,9 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.RectangleShape
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInWindow
@@ -58,7 +56,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil.compose.AsyncImage
 import kotlinx.coroutines.flow.onEach
 import com.example.hamkit.R
 import com.example.hamkit.ui.component.miuix.effect.BgEffectBackground
@@ -79,6 +76,7 @@ import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.blur.BlendColorEntry
 import top.yukonga.miuix.kmp.blur.BlurBlendMode
 import top.yukonga.miuix.kmp.blur.BlurColors
+import top.yukonga.miuix.kmp.blur.LayerBackdrop
 import top.yukonga.miuix.kmp.blur.isRuntimeShaderSupported
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
@@ -100,24 +98,63 @@ private fun ContributorRow(contributor: ContributorInfo) {
         modifier = Modifier
             .fillMaxWidth()
             .clickable { uriHandler.openUri("https://github.com/${contributor.githubId}") }
-            .padding(top = 10.dp),
+            .padding(vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        AsyncImage(
-            model = "https://github.com/${contributor.githubId}.png",
-            contentDescription = contributor.name,
-            contentScale = ContentScale.Crop,
-            modifier = Modifier
-                .size(36.dp)
-                .clip(RoundedCornerShape(50)),
+        ContributorAvatar(
+            githubId = contributor.githubId,
+            name = contributor.name,
+            fallbackBackground = colorScheme.surfaceContainer,
+            fallbackTextColor = colorScheme.onSurfaceVariantSummary,
         )
         Text(
             modifier = Modifier.padding(start = 12.dp),
             // 有呼号则显示「名字（呼号）」
             text = contributor.callsign?.let { "${contributor.name}（$it）" } ?: contributor.name,
-            color = colorScheme.onBackground,
+            color = colorScheme.onSurface,
             fontSize = 15.sp,
         )
+    }
+}
+
+/**
+ * 关于页统一区块卡：blur 可用时做与链接卡一致的磨砂玻璃处理，
+ * 否则回退不透明 surfaceContainer，避免透明卡裸排在渐变背景上。
+ * 链接卡传 contentPadding = 0 保持 ArrowPreference 自带内边距。
+ */
+@Composable
+private fun AboutSectionCard(
+    backdrop: LayerBackdrop,
+    enableBlur: Boolean,
+    contentPadding: PaddingValues = PaddingValues(16.dp),
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val isInDark = isInDarkTheme()
+    val blurActive = enableBlur && isRuntimeShaderSupported()
+    val blendColors = remember(isInDark) {
+        if (isInDark) ColorBlendToken.Overlay_Thin_Light
+        else ColorBlendToken.Pured_Regular_Light
+    }
+    Card(
+        modifier = Modifier
+            .padding(horizontal = 12.dp)
+            .then(
+                if (blurActive) {
+                    Modifier.textureBlur(
+                        backdrop = backdrop,
+                        shape = RoundedCornerShape(Radii.Card),
+                        blurRadius = 60f,
+                        colors = BlurColors(blendColors = blendColors),
+                        enabled = true,
+                    )
+                } else Modifier
+            ),
+        colors = CardDefaults.defaultColors(
+            if (blurActive) Color.Transparent else colorScheme.surfaceContainer,
+            Color.Transparent,
+        ),
+    ) {
+        Column(modifier = Modifier.padding(contentPadding), content = content)
     }
 }
 
@@ -217,10 +254,6 @@ private fun AboutContent(
     val effectBackground =
         remember(enableBlur) { isRuntimeShaderSupported() && enableBlur && Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM }
 
-    val blendColors = remember(isInDark) {
-        if (isInDark) ColorBlendToken.Overlay_Thin_Light
-        else ColorBlendToken.Pured_Regular_Light
-    }
     val logoBlend = remember(isInDark) {
         if (isInDark) {
             listOf(
@@ -402,48 +435,26 @@ private fun AboutContent(
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     // 应用简介卡
-                    Card(
-                        modifier = Modifier.padding(horizontal = 12.dp),
-                        colors = CardDefaults.defaultColors(
-                            if (enableBlur) Color.Transparent else colorScheme.surfaceContainer,
-                            Color.Transparent,
-                        ),
-                    ) {
-                        Column(modifier = Modifier.padding(16.dp)) {
-                            Text(
-                                text = stringResource(R.string.about_description_title),
-                                color = colorScheme.onBackground,
-                                fontWeight = FontWeight.SemiBold,
-                                fontSize = 16.sp,
-                            )
-                            Text(
-                                modifier = Modifier.padding(top = 6.dp),
-                                text = state.description,
-                                color = colorScheme.onSurfaceVariantSummary,
-                                fontSize = 14.sp,
-                            )
-                        }
+                    AboutSectionCard(backdrop = backdrop, enableBlur = enableBlur) {
+                        Text(
+                            text = stringResource(R.string.about_description_title),
+                            color = colorScheme.onSurface,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 16.sp,
+                        )
+                        Text(
+                            modifier = Modifier.padding(top = 6.dp),
+                            text = state.description,
+                            color = colorScheme.onSurfaceVariantSummary,
+                            fontSize = 14.sp,
+                        )
                     }
 
                     // 链接卡：项目主页 / 问题反馈 / 开源许可
-                    Card(
-                        modifier = Modifier
-                            .padding(horizontal = 12.dp)
-                            .then(
-                                if (enableBlur) {
-                                    Modifier.textureBlur(
-                                        backdrop = backdrop,
-                                        shape = RoundedCornerShape(Radii.Card),
-                                        blurRadius = 60f,
-                                        colors = BlurColors(blendColors = blendColors),
-                                        enabled = true,
-                                    )
-                                } else Modifier
-                            ),
-                        colors = CardDefaults.defaultColors(
-                            if (enableBlur) Color.Transparent else colorScheme.surfaceContainer,
-                            Color.Transparent,
-                        ),
+                    AboutSectionCard(
+                        backdrop = backdrop,
+                        enableBlur = enableBlur,
+                        contentPadding = PaddingValues(0.dp),
                     ) {
                         state.links.forEach {
                             ArrowPreference(
@@ -456,65 +467,41 @@ private fun AboutContent(
                     }
 
                     // 开发者卡
-                    Card(
-                        modifier = Modifier.padding(horizontal = 12.dp),
-                        colors = CardDefaults.defaultColors(
-                            if (enableBlur) Color.Transparent else colorScheme.surfaceContainer,
-                            Color.Transparent,
-                        ),
-                    ) {
-                        Column(modifier = Modifier.padding(16.dp)) {
-                            Text(
-                                text = stringResource(R.string.about_developers_title),
-                                color = colorScheme.onBackground,
-                                fontWeight = FontWeight.SemiBold,
-                                fontSize = 16.sp,
-                            )
-                            state.developers.forEach { ContributorRow(it) }
-                        }
+                    AboutSectionCard(backdrop = backdrop, enableBlur = enableBlur) {
+                        Text(
+                            text = stringResource(R.string.about_developers_title),
+                            color = colorScheme.onSurface,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 16.sp,
+                        )
+                        state.developers.forEach { ContributorRow(it) }
                     }
 
                     // 捐赠者卡
-                    Card(
-                        modifier = Modifier.padding(horizontal = 12.dp),
-                        colors = CardDefaults.defaultColors(
-                            if (enableBlur) Color.Transparent else colorScheme.surfaceContainer,
-                            Color.Transparent,
-                        ),
-                    ) {
-                        Column(modifier = Modifier.padding(16.dp)) {
-                            Text(
-                                text = stringResource(R.string.about_donors_title),
-                                color = colorScheme.onBackground,
-                                fontWeight = FontWeight.SemiBold,
-                                fontSize = 16.sp,
-                            )
-                            state.donors.forEach { ContributorRow(it) }
-                        }
+                    AboutSectionCard(backdrop = backdrop, enableBlur = enableBlur) {
+                        Text(
+                            text = stringResource(R.string.about_donors_title),
+                            color = colorScheme.onSurface,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 16.sp,
+                        )
+                        state.donors.forEach { ContributorRow(it) }
                     }
 
                     // 免责声明卡
-                    Card(
-                        modifier = Modifier.padding(horizontal = 12.dp),
-                        colors = CardDefaults.defaultColors(
-                            if (enableBlur) Color.Transparent else colorScheme.surfaceContainer,
-                            Color.Transparent,
-                        ),
-                    ) {
-                        Column(modifier = Modifier.padding(16.dp)) {
-                            Text(
-                                text = stringResource(R.string.about_disclaimer_title),
-                                color = colorScheme.onBackground,
-                                fontWeight = FontWeight.SemiBold,
-                                fontSize = 16.sp,
-                            )
-                            Text(
-                                modifier = Modifier.padding(top = 6.dp),
-                                text = state.disclaimer,
-                                color = colorScheme.onSurfaceVariantSummary,
-                                fontSize = 13.sp,
-                            )
-                        }
+                    AboutSectionCard(backdrop = backdrop, enableBlur = enableBlur) {
+                        Text(
+                            text = stringResource(R.string.about_disclaimer_title),
+                            color = colorScheme.onSurface,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 16.sp,
+                        )
+                        Text(
+                            modifier = Modifier.padding(top = 6.dp),
+                            text = state.disclaimer,
+                            color = colorScheme.onSurfaceVariantSummary,
+                            fontSize = 14.sp,
+                        )
                     }
 
                     Spacer(
