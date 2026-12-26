@@ -130,6 +130,7 @@ class QsoLogViewModelSelectionTest {
 
         viewModel.toggleSelection(second)
         awaitState { it.selectedIds.isEmpty() }
+        Unit
     }
 
     @Test
@@ -142,6 +143,7 @@ class QsoLogViewModelSelectionTest {
 
         allIds.forEach { viewModel.toggleSelection(it) }
         awaitState { it.selectedIds.isEmpty() }
+        Unit
     }
 
     @Test
@@ -152,6 +154,7 @@ class QsoLogViewModelSelectionTest {
 
         viewModel.setFilterCallsign("BG")
         awaitState { it.filterCallsign == "BG" && it.selectedIds.isEmpty() }
+        Unit
     }
 
     @Test
