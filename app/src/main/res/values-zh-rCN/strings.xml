@@ -43,6 +43,8 @@
     <string name="update_check_failed">检查更新失败，请检查网络</string>
     <string name="update_current_version">当前版本</string>
     <string name="update_latest_version">最新版本</string>
+    <string name="update_retry">重试</string>
+    <string name="update_changelog_title">更新日志</string>
     <string name="settings_enable_predictive_back">预测性返回手势</string>
     <string name="settings_enable_predictive_back_summary">启用对预测性返回手势的支持</string>
     <string name="save_log">保存日志</string>

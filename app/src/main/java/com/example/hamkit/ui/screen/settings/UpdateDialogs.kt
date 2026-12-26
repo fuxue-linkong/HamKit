@@ -166,7 +166,7 @@ private fun UpdateErrorDialog(actions: SettingsScreenActions, message: String) {
                     MiuixText(text = text)
                     BottomSheetDialogButtons(
                         confirmText = stringResource(R.string.update_retry),
-                        onConfirm = { /* retry handled by caller */ },
+                        onConfirm = actions.onDownloadAndInstall,
                         dismissText = stringResource(R.string.cancel),
                         onDismiss = actions.onClearUpdateResult,
                     )

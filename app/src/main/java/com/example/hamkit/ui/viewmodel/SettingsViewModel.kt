@@ -365,7 +365,8 @@ class SettingsViewModel(
             }
 
             installApk(destFile)
-            _uiState.update { it.copy(downloadProgress = 100) }
+            // 安装器接管后清掉更新态：安装失败/取消返回 App 时不再复弹更新弹层
+            clearUpdateResult()
         }
     }
 
@@ -376,6 +377,10 @@ class SettingsViewModel(
                 updateAvailable = false,
                 updateErrorMessage = "",
                 latestVersionInfo = LatestVersionInfo(),
+                // 必须一并重置错误态与进度：否则 UpdateDialogs 的 updateError 分支
+                // 会继续组合错误弹窗，取消/返回/点弹窗外都关不掉
+                updateError = false,
+                downloadProgress = -1,
             )
         }
     }
