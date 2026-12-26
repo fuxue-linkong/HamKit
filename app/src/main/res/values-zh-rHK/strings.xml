@@ -7,6 +7,10 @@
     <string name="settings_check_update">檢查更新</string>
     <string name="settings_check_update_summary">開啟本程式時自動檢查更新</string>
     <string name="update_retry">重試</string>
+    <string name="settings_section_update">更新</string>
+    <string name="settings_section_appearance">外觀</string>
+    <string name="settings_section_data">資料管理</string>
+    <string name="settings_section_about_help">關於與說明</string>
     <string name="update_changelog_title">更新日誌</string>
     <string name="settings_allow_build_updates">接收構建版</string>
     <string name="settings_allow_build_updates_summary">檢查更新時包含 CI 自動構建版；構建版可能不穩定，請謹慎安裝</string>

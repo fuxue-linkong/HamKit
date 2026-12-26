@@ -61,6 +61,10 @@
     <string name="settings_key_color">强调色</string>
     <string name="settings_key_color_default">默认</string>
     <string name="settings_ui_mode">界面风格</string>
+    <string name="settings_section_update">更新</string>
+    <string name="settings_section_appearance">外观</string>
+    <string name="settings_section_data">数据管理</string>
+    <string name="settings_section_about_help">关于与帮助</string>
     <string name="settings_ui_mode_summary">选择应用的界面风格</string>
     <string name="settings_page_scale">界面缩放</string>
     <string name="settings_page_scale_summary">调整全局显示比例</string>
