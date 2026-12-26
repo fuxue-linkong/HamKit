@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -69,7 +70,7 @@ fun MarkdownContent(
                 contentAlignment = Alignment.Center,
             ) {
                 when (LocalUiMode.current) {
-                    UiMode.Material -> InfiniteProgressIndicator()
+                    UiMode.Material -> CircularProgressIndicator()
                     UiMode.Miuix -> InfiniteProgressIndicator()
                 }
             }

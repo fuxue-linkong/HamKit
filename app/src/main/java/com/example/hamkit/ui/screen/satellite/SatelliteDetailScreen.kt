@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -58,6 +59,7 @@ import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
+import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.Text
@@ -301,11 +303,20 @@ fun SatelliteDetailMiuix(catalogNumber: Int, onBack: () -> Unit = {}) {
 private fun SatelliteLivePanelMiuix(liveInfo: SatelliteLiveInfo?) {
     DetailCardMiuix {
         if (liveInfo == null) {
-            Text(
-                text = "正在计算实时位置…",
-                fontSize = 14.sp,
-                color = colorScheme.onSurfaceVariantSummary
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                InfiniteProgressIndicator(
+                    modifier = Modifier.size(16.dp),
+                    color = colorScheme.onSurfaceVariantSummary
+                )
+                Text(
+                    text = "正在计算实时位置…",
+                    fontSize = 14.sp,
+                    color = colorScheme.onSurfaceVariantSummary
+                )
+            }
             return@DetailCardMiuix
         }
         // 方位 / 仰角大数字

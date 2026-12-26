@@ -86,6 +86,7 @@ import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
+import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.Text
@@ -352,7 +353,17 @@ private fun SatelliteManagementContent(
         // 占位态 / 列表
         when {
             satelliteState.isSatelliteLoading && filteredSatellites.isEmpty() -> {
-                item { SatellitePlaceholderCard { Text(stringResource(R.string.processing)) } }
+                item {
+                    SatellitePlaceholderCard {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            InfiniteProgressIndicator(modifier = Modifier.size(20.dp))
+                            Text(stringResource(R.string.processing))
+                        }
+                    }
+                }
             }
             satelliteState.satelliteError != null -> {
                 item {
@@ -568,6 +579,13 @@ private fun ActionRow(
             enabled = enabled,
             colors = ButtonDefaults.buttonColorsPrimary()
         ) {
+            if (isLoading) {
+                InfiniteProgressIndicator(
+                    modifier = Modifier.size(16.dp),
+                    color = colorScheme.onSurfaceSecondary
+                )
+                Spacer(Modifier.size(6.dp))
+            }
             Text(buttonText)
         }
         Column(modifier = Modifier.weight(1f)) {

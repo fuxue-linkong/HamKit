@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -22,6 +23,7 @@ import com.example.hamkit.ui.theme.LocalCardAlpha
 import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.CardDefaults
+import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
 import top.yukonga.miuix.kmp.basic.LinearProgressIndicator
 import top.yukonga.miuix.kmp.basic.ProgressIndicatorDefaults
 import top.yukonga.miuix.kmp.basic.Text
@@ -102,11 +104,25 @@ fun PracticeScreenMiuix(
                         style = MiuixTheme.textStyles.footnote2,
                         color = MiuixTheme.colorScheme.onSurfaceSecondary
                     )
-                    Text(
-                        text = currentText.ifEmpty { if (isTutorialMode) "加载中..." else "点击生成文本开始练习" },
-                        style = MiuixTheme.textStyles.body1,
-                        fontWeight = FontWeight.Bold
-                    )
+                    if (isTutorialMode && currentText.isEmpty()) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            InfiniteProgressIndicator(modifier = Modifier.size(16.dp))
+                            Text(
+                                text = "加载中...",
+                                style = MiuixTheme.textStyles.body1,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    } else {
+                        Text(
+                            text = currentText.ifEmpty { if (isTutorialMode) "加载中..." else "点击生成文本开始练习" },
+                            style = MiuixTheme.textStyles.body1,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
                 }
             }
         }
@@ -124,11 +140,25 @@ fun PracticeScreenMiuix(
                         style = MiuixTheme.textStyles.footnote2,
                         color = MiuixTheme.colorScheme.onSurfaceSecondary
                     )
-                    Text(
-                        text = morseCode.ifEmpty { if (isTutorialMode) "加载中..." else "生成文本后显示" },
-                        style = MiuixTheme.textStyles.body2,
-                        fontFamily = FontFamily.Monospace
-                    )
+                    if (isTutorialMode && morseCode.isEmpty()) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            InfiniteProgressIndicator(modifier = Modifier.size(16.dp))
+                            Text(
+                                text = "加载中...",
+                                style = MiuixTheme.textStyles.body2,
+                                fontFamily = FontFamily.Monospace
+                            )
+                        }
+                    } else {
+                        Text(
+                            text = morseCode.ifEmpty { if (isTutorialMode) "加载中..." else "生成文本后显示" },
+                            style = MiuixTheme.textStyles.body2,
+                            fontFamily = FontFamily.Monospace
+                        )
+                    }
                 }
             }
         }

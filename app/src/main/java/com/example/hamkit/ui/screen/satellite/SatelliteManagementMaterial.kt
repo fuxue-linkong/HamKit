@@ -536,6 +536,14 @@ private fun ActionRowMaterial(
             enabled = enabled,
             contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp, vertical = 10.dp)
         ) {
+            if (isLoading) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(16.dp),
+                    strokeWidth = 2.dp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(Modifier.size(6.dp))
+            }
             Text(buttonText)
         }
         Column(modifier = Modifier.weight(1f)) {

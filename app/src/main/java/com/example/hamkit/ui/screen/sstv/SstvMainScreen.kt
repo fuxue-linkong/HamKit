@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.add
@@ -66,6 +67,7 @@ import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.BasicComponentDefaults
 import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
+import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.IconButton
@@ -354,6 +356,13 @@ fun SstvMainScreenMiuix(
                             // 导入期间禁用而不是换配色：换配色仍可点，重复导入会被 ViewModel 静默忽略
                             enabled = !uiState.importing,
                         ) {
+                            if (uiState.importing) {
+                                InfiniteProgressIndicator(
+                                    modifier = Modifier.size(16.dp),
+                                    color = colorScheme.onSurfaceSecondary
+                                )
+                                Spacer(Modifier.size(6.dp))
+                            }
                             Text(if (uiState.importing) "导入中…" else "导入录音")
                         }
                         Button(
