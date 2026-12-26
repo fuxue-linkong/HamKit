@@ -453,6 +453,7 @@
     <string name="qso_log_field_comment" translatable="false">备注</string>
     <string name="qso_log_field_complete" translatable="false">已完成通联</string>
     <string name="qso_log_filter_callsign" translatable="false">呼号筛选</string>
+    <string name="qso_log_filter_unset" translatable="false">不限</string>
     <string name="qso_log_filter_band" translatable="false">频段</string>
     <string name="qso_log_filter_time" translatable="false">时间范围</string>
     <string name="qso_log_filter_all_band" translatable="false">全部频段</string>

@@ -46,15 +46,18 @@ import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -76,9 +79,12 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
@@ -229,6 +235,7 @@ fun QsoLogScreenMiuix(
         }
     }
     var showCustomRangeDialog by remember { mutableStateOf(false) }
+    var showCallsignFilterDialog by remember { mutableStateOf(false) }
 
     // CreateDocument 往返期间记住导出参数（mimeType 在 launcher 构造时已固定）
     var pendingFormat by remember { mutableStateOf(QsoExportFormat.ADIF) }
@@ -282,6 +289,14 @@ fun QsoLogScreenMiuix(
     }
 
     val scrollBehavior = MiuixScrollBehavior()
+    val listState = rememberLazyListState()
+    // 兜底：列表开始滚动时收掉任何残留的焦点/键盘（筛选输入已移出滚动区）
+    LaunchedEffect(listState.isScrollInProgress) {
+        if (listState.isScrollInProgress) {
+            focusManager.clearFocus()
+            keyboard?.hide()
+        }
+    }
 
     // 埋点：进入页面记录 screen_enter，离开时记录 screen_duration（停留时长 + 操作计数）
     DisposableEffect(Unit) {
@@ -415,10 +430,11 @@ fun QsoLogScreenMiuix(
             WindowInsets.systemBars.add(WindowInsets.displayCutout).only(WindowInsetsSides.Horizontal)
     ) { innerPadding ->
         LazyColumn(
+            state = listState,
             modifier = Modifier
                 .fillMaxSize()
                 // 边到边下 IME inset 需在 Compose 层消费：
-                // 筛选呼号输入框位于列表顶部，键盘弹出后必须仍可见（HK-BUG-001 同类页面）
+                // 呼号输入已移到独立弹窗；这里保留 IME 适配，避免后续在列表内加输入时重复踩坑
                 .imePadding()
                 .imeNestedScroll()
                 .overScrollVertical()
@@ -444,14 +460,9 @@ fun QsoLogScreenMiuix(
                             .fillMaxWidth(),
                     ) {
                     Column(Modifier.padding(12.dp)) {
-                        TextField(
+                        QsoCallsignFilterRowMiuix(
                             value = uiState.filterCallsign,
-                            onValueChange = { value ->
-                                viewModel.setFilterCallsign(value.uppercase().filter { it.isLetterOrDigit() }.take(12))
-                            },
-                            label = stringResource(R.string.qso_log_filter_callsign),
-                            modifier = Modifier.fillMaxWidth(),
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii),
+                            onClick = { showCallsignFilterDialog = true },
                         )
                         Spacer(Modifier.height(4.dp))
                         OverlayDropdownPreference(
@@ -636,6 +647,26 @@ fun QsoLogScreenMiuix(
                 viewModel.deleteRecord(record)
                 editingRecord = null
             } },
+        )
+    }
+
+    // ── 呼号筛选弹窗 ──
+    if (showCallsignFilterDialog) {
+        QsoCallsignFilterDialog(
+            initialValue = uiState.filterCallsign,
+            onDismiss = {
+                showCallsignFilterDialog = false
+                focusManager.clearFocus()
+                keyboard?.hide()
+            },
+            onConfirm = { value ->
+                if (value != uiState.filterCallsign) {
+                    viewModel.setFilterCallsign(value)
+                }
+                showCallsignFilterDialog = false
+                focusManager.clearFocus()
+                keyboard?.hide()
+            },
         )
     }
 
@@ -1032,6 +1063,94 @@ private fun QsoSelectionBarMiuix(
             }
         }
     }
+}
+
+/** 呼号筛选摘要行：列表内不再放可编辑输入框，点按进入独立弹窗编辑。 */
+@Composable
+private fun QsoCallsignFilterRowMiuix(
+    value: String,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(Radii.Control))
+            .semantics { role = Role.Button }
+            .clickable(onClick = onClick)
+            .padding(horizontal = 4.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(
+                stringResource(R.string.qso_log_filter_callsign),
+                style = MiuixTheme.textStyles.footnote2,
+                color = colorScheme.onSurfaceSecondary,
+            )
+            Spacer(Modifier.height(2.dp))
+            Text(
+                value.ifBlank { stringResource(R.string.qso_log_filter_unset) },
+                style = MiuixTheme.textStyles.body1,
+                color = if (value.isBlank()) colorScheme.onSurfaceSecondary else colorScheme.onSurface,
+            )
+        }
+        Icon(
+            Icons.Rounded.Search,
+            contentDescription = null,
+            tint = colorScheme.onSurfaceSecondary,
+            modifier = Modifier.size(18.dp),
+        )
+    }
+}
+
+/** 呼号筛选编辑弹窗：草稿确认后才应用，不自动弹键盘。 */
+@Composable
+private fun QsoCallsignFilterDialog(
+    initialValue: String,
+    onDismiss: () -> Unit,
+    onConfirm: (String) -> Unit,
+) {
+    var draft by remember { mutableStateOf(initialValue) }
+    fun sanitize(raw: String): String =
+        raw.uppercase().filter { it.isLetterOrDigit() }.take(12)
+
+    WindowDialog(
+        show = true,
+        title = stringResource(R.string.qso_log_filter_callsign),
+        onDismissRequest = onDismiss,
+        content = {
+            Column {
+                TextField(
+                    value = draft,
+                    onValueChange = { draft = sanitize(it) },
+                    label = stringResource(R.string.qso_log_field_callsign),
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.Ascii,
+                        imeAction = ImeAction.Done,
+                    ),
+                    keyboardActions = KeyboardActions(
+                        onDone = { onConfirm(draft) },
+                    ),
+                )
+                Spacer(Modifier.height(12.dp))
+                Row {
+                    TextButton(
+                        text = stringResource(android.R.string.cancel),
+                        onClick = onDismiss,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Spacer(Modifier.width(20.dp))
+                    TextButton(
+                        text = stringResource(R.string.qso_log_time_custom_confirm),
+                        onClick = { onConfirm(draft) },
+                        modifier = Modifier.weight(1f),
+                        colors = ButtonDefaults.textButtonColorsPrimary(),
+                    )
+                }
+            }
+        },
+    )
 }
 
 @OptIn(ExperimentalLayoutApi::class)
