@@ -96,9 +96,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.Role
@@ -162,8 +160,7 @@ fun QsoLogScreenMaterial(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val motion = LocalMotionScale.current
-    val focusManager = LocalFocusManager.current
-    val keyboard = LocalSoftwareKeyboardController.current
+    val dismissInput = rememberImeDismisser()
     val haptics = LocalHapticFeedback.current
 
     // null = 关闭；record.id == 0 → 新增
@@ -186,8 +183,7 @@ fun QsoLogScreenMaterial(
 
     fun enterSelection(record: Ft8QsoRecord) {
         haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-        focusManager.clearFocus()
-        keyboard?.hide()
+        dismissInput()
         viewModel.startSelection(record.id)
     }
 
@@ -279,8 +275,7 @@ fun QsoLogScreenMaterial(
     // 兜底：列表开始滚动时收掉任何残留的焦点/键盘（筛选输入已移出滚动区）
     LaunchedEffect(listState.isScrollInProgress) {
         if (listState.isScrollInProgress) {
-            focusManager.clearFocus()
-            keyboard?.hide()
+            dismissInput()
         }
     }
 
@@ -632,16 +627,12 @@ fun QsoLogScreenMaterial(
             initialValue = uiState.filterCallsign,
             onDismiss = {
                 showCallsignFilterDialog = false
-                focusManager.clearFocus()
-                keyboard?.hide()
             },
             onConfirm = { value ->
                 if (value != uiState.filterCallsign) {
                     viewModel.setFilterCallsign(value)
                 }
                 showCallsignFilterDialog = false
-                focusManager.clearFocus()
-                keyboard?.hide()
             },
         )
     }
@@ -976,6 +967,7 @@ private fun QsoEditDialogMaterial(
             )
         },
         text = {
+            QsoLogImeGuard()
             Column(
                 modifier = Modifier
                     .verticalScroll(rememberScrollState())
@@ -1230,6 +1222,7 @@ private fun QsoCallsignFilterDialogMaterial(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.qso_log_filter_callsign)) },
         text = {
+            QsoLogImeGuard()
             OutlinedTextField(
                 value = draft,
                 onValueChange = { draft = sanitize(it) },
@@ -1306,6 +1299,7 @@ private fun QsoExportDialogMaterial(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.qso_log_export)) },
         text = {
+            QsoLogImeGuard()
             Column {
                 Text(
                     text = stringResource(R.string.qso_export_format),
@@ -1599,6 +1593,7 @@ private fun QsoCustomRangeDialogMaterial(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.qso_log_time_custom_title)) },
         text = {
+            QsoLogImeGuard()
             Column {
                 OutlinedTextField(
                     value = startText,

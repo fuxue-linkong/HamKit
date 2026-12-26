@@ -74,9 +74,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.Role
@@ -153,6 +151,9 @@ import com.example.hamkit.ui.theme.withMotionScale
 fun QsoLogScreen(
     onNavigateBack: () -> Unit = {},
 ) {
+    // 进入页面统一清掉上一页遗留的焦点/输入法（如 FT8 消息编辑框），
+    // 覆盖 Miuix / Material 两种实现
+    QsoLogImeGuard()
     when (LocalUiMode.current) {
         UiMode.Miuix -> QsoLogScreenMiuix(onNavigateBack = onNavigateBack)
         UiMode.Material -> QsoLogScreenMaterial(onNavigateBack = onNavigateBack)
@@ -175,8 +176,7 @@ fun QsoLogScreenMiuix(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val motion = LocalMotionScale.current
-    val focusManager = LocalFocusManager.current
-    val keyboard = LocalSoftwareKeyboardController.current
+    val dismissInput = rememberImeDismisser()
     val haptics = LocalHapticFeedback.current
 
     // null = 关闭；record.id == 0 → 新增
@@ -200,8 +200,7 @@ fun QsoLogScreenMiuix(
 
     fun enterSelection(record: Ft8QsoRecord) {
         haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-        focusManager.clearFocus()
-        keyboard?.hide()
+        dismissInput()
         viewModel.startSelection(record.id)
     }
 
@@ -293,8 +292,7 @@ fun QsoLogScreenMiuix(
     // 兜底：列表开始滚动时收掉任何残留的焦点/键盘（筛选输入已移出滚动区）
     LaunchedEffect(listState.isScrollInProgress) {
         if (listState.isScrollInProgress) {
-            focusManager.clearFocus()
-            keyboard?.hide()
+            dismissInput()
         }
     }
 
@@ -656,16 +654,12 @@ fun QsoLogScreenMiuix(
             initialValue = uiState.filterCallsign,
             onDismiss = {
                 showCallsignFilterDialog = false
-                focusManager.clearFocus()
-                keyboard?.hide()
             },
             onConfirm = { value ->
                 if (value != uiState.filterCallsign) {
                     viewModel.setFilterCallsign(value)
                 }
                 showCallsignFilterDialog = false
-                focusManager.clearFocus()
-                keyboard?.hide()
             },
         )
     }
@@ -751,6 +745,7 @@ private fun QsoCustomRangeDialog(
         title = stringResource(R.string.qso_log_time_custom_title),
         onDismissRequest = onDismiss,
         content = {
+            QsoLogImeGuard()
             Column {
                 TextField(
                     value = startText,
@@ -1118,6 +1113,7 @@ private fun QsoCallsignFilterDialog(
         title = stringResource(R.string.qso_log_filter_callsign),
         onDismissRequest = onDismiss,
         content = {
+            QsoLogImeGuard()
             Column {
                 TextField(
                     value = draft,
@@ -1194,6 +1190,7 @@ private fun QsoEditDialog(
         ),
         onDismissRequest = onDismiss,
         content = {
+            QsoLogImeGuard()
             Column(modifier = Modifier.verticalScroll(rememberScrollState()).imeNestedScroll()) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     TextField(
@@ -1419,6 +1416,7 @@ private fun QsoExportDialog(
         title = stringResource(R.string.qso_log_export),
         onDismissRequest = onDismiss,
         content = {
+            QsoLogImeGuard()
             Column {
                 Text(
                     stringResource(R.string.qso_export_format),
