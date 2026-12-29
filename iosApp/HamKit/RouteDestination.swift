@@ -23,6 +23,7 @@ struct RouteDestination: View {
         case .privacyPolicy:     PrivacyPolicyView()
         case .colorPalette:      ColorPaletteView()
         case .permissions:       PermissionsView(location: location)
+        case .lab:               LabView()
 
         // 卫星链路
         case .satelliteManagement: SatelliteManagementView(model: model, location: location)

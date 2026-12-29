@@ -67,7 +67,7 @@ final class NotificationManager {
         let content = UNMutableNotificationContent()
         content.title = "\(satelliteName) 即将过境"
         content.body = "约 \(Int(leadSeconds / 60)) 分钟后 AOS，打开 HamKit 查看方位与仰角。"
-        content.sound = .default
+        content.sound = ReminderSettingsStore.shared.soundEnabled ? .default : nil
 
         let trigger = UNTimeIntervalNotificationTrigger(
             timeInterval: max(1, resolvedFireDate.timeIntervalSinceNow),
@@ -80,6 +80,34 @@ final class NotificationManager {
         )
         center.add(request)
         return true
+    }
+
+    /// 实验性功能页的测试通知：与真实提醒走同一条 `UNUserNotificationCenter` 链路，
+    /// 用假的 ISS 条目（AOS = 现在 + 15 秒，提前量 10 秒 → 5 秒后触发），
+    /// 让用户离开 App 或保持前台都能验证通知能否送达（上游 `aa1dbc54` `sendTestPassNotification` 的 iOS 等价）。
+    /// 首次使用时若尚未授予通知权限，先请求权限。
+    func sendTestPassNotification(completion: ((Bool) -> Void)? = nil) {
+        let deliver = { [weak self] in
+            guard let self else { completion?(false); return }
+            let content = UNMutableNotificationContent()
+            content.title = "ISS（测试）即将过境"
+            content.body = "这是一条测试提醒：真实过境提醒会在这个位置提示卫星名称与 AOS 倒计时。"
+            content.sound = ReminderSettingsStore.shared.soundEnabled ? .default : nil
+            let trigger = UNTimeIntervalNotificationTrigger(timeInterval: 5, repeats: false)
+            let request = UNNotificationRequest(
+                identifier: "pass-test-\(Int(Date().timeIntervalSince1970))",
+                content: content,
+                trigger: trigger
+            )
+            self.center.add(request) { error in
+                DispatchQueue.main.async { completion?(error == nil) }
+            }
+        }
+        requestAuthorizationIfNeeded { granted in
+            DispatchQueue.main.async {
+                if granted { deliver() } else { completion?(false) }
+            }
+        }
     }
 
     /// 清掉所有过境提醒（关闭提醒、改提前量、重新排期前都会先调它）。

@@ -41,6 +41,10 @@ struct AiSettingsView: View {
     @State private var showSaveError = false
     /// MCP Token 重置确认弹窗（A9 整改，自 miuix 41e14c6 移植）。
     @State private var showTokenResetConfirm = false
+    /// 测试连接状态：进行中小转圈、结果就近在连接卡显示（上游 B3 / ProbeNotice 语义）
+    @State private var testingConnection = false
+    @State private var probeText: String?
+    @State private var probeTone: StatusTone = .info
 
     private var presets: [String] {
         AiBridge.shared.presetNames().split(separator: ",").map(String.init)
@@ -71,6 +75,7 @@ struct AiSettingsView: View {
             activeModelSection
 
             if let binding = draftBinding {
+                connectionSection(profile: binding)
                 modelSection(profile: binding)
                 apiKeySection(profile: binding.wrappedValue)
             }
@@ -232,7 +237,8 @@ struct AiSettingsView: View {
     // MARK: - 模型配置
 
     @ViewBuilder
-    private func modelSection(profile: Binding<AiProfile>) -> some View {
+    /// 连接卡：配置方式 / 协议 / Base URL / 显示名称 + 测试连接（与模型卡分离，上游 B2/B3）。
+    private func connectionSection(profile: Binding<AiProfile>) -> some View {
         Section {
             Picker("配置方式", selection: $customApi) {
                 Text("预设服务商").tag(false)
@@ -263,6 +269,43 @@ struct AiSettingsView: View {
 
             TextField("显示名称", text: profile.name)
 
+            // 测试连接：内嵌转圈指示器 + 结果就近显示（B3 探针结果不离按钮太远）
+            HStack {
+                Button {
+                    Task { await testConnection(for: profile.wrappedValue) }
+                } label: {
+                    HStack(spacing: 8) {
+                        if testingConnection {
+                            ProgressView()
+                                .controlSize(.small)
+                        }
+                        Text(testingConnection ? "测试中…" : "测试连接")
+                            .font(.body.weight(.medium))
+                    }
+                }
+                .disabled(testingConnection)
+
+                if testingConnection {
+                    Text("正在请求模型目录…")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            if let probeText {
+                StatusNoticeBar(text: probeText, tone: probeTone)
+            }
+        } header: {
+            Text("连接")
+        } footer: {
+            Text("测试连接会用当前 Base URL 与 API Key 拉取模型目录验证连通性；自签 HTTPS 仅对内网地址生效。")
+        }
+        .onChange(of: profile.wrappedValue.baseUrl) { _ in
+            probeText = nil
+        }
+    }
+
+    private func modelSection(profile: Binding<AiProfile>) -> some View {
+        Section {
             HStack {
                 Text("模型目录")
                     .font(.caption)
@@ -346,7 +389,7 @@ struct AiSettingsView: View {
         } header: {
             Text("模型")
         } footer: {
-            Text("一个提供商下可保存多个模型；高亮的是当前使用的模型。")
+            Text("一个提供商下可保存多个模型；高亮的是当前使用的模型。目录拉到模型后会自动填入列表。")
         }
     }
 
@@ -754,6 +797,8 @@ struct AiSettingsView: View {
         catalogError = nil
         notice = nil
         errorMessage = nil
+        probeText = nil
+        probeTone = .info
     }
 
     private func saveDraft() {
@@ -897,6 +942,33 @@ struct AiSettingsView: View {
     }
 
     @MainActor
+    private func testConnection(for profile: AiProfile) async {
+        guard !testingConnection else { return }
+        let typedKey = keyDraft.trimmingCharacters(in: .whitespacesAndNewlines)
+        let key = typedKey.isEmpty ? store.apiKey(for: profile.id) : typedKey
+        guard !key.isEmpty else {
+            probeTone = .warning
+            probeText = "请先在下方「API Key」填写 Key（或保存后再测试）。"
+            return
+        }
+        testingConnection = true
+        probeText = nil
+        do {
+            let models = try await AiModelCatalog.fetch(
+                profile: profile,
+                apiKey: key,
+                allowSelfSigned: store.global.allowSelfSigned
+            )
+            probeTone = .success
+            probeText = "连接成功，服务商返回 \(models.count) 个可用模型。若要用它们对话，请到下方「模型目录」点「获取模型列表」填入。"
+        } catch {
+            probeTone = .error
+            probeText = "连接失败：\(error.localizedDescription)"
+        }
+        testingConnection = false
+    }
+
+    @MainActor
     private func fetchCatalog(for profile: AiProfile) async {
         if fetchingCatalog { return }
 
@@ -995,12 +1067,15 @@ struct AiProfilePickerView: View {
             Section {
                 ForEach(store.profiles) { profile in
                     Button {
-                        onSelect(profile.id)
+                        withAnimation(.spring(response: 0.32, dampingFraction: 0.78)) {
+                            onSelect(profile.id)
+                        }
                         dismiss()
                     } label: {
-                        HStack(spacing: 10) {
-                            VStack(alignment: .leading, spacing: 3) {
+                        HStack(spacing: 12) {
+                            VStack(alignment: .leading, spacing: 4) {
                                 Text(profile.name)
+                                    .font(.body.weight(.medium))
                                     .foregroundStyle(.primary)
                                 Text(
                                     "\(profile.protocolLabel) · " +
@@ -1013,11 +1088,34 @@ struct AiProfilePickerView: View {
                             Spacer()
                             if profile.id == store.activeProfileId {
                                 Text("当前")
-                                    .font(.caption2)
-                                    .foregroundStyle(Color.accentColor)
+                                    .font(.caption2.weight(.medium))
+                                    .foregroundStyle(MiuixTheme.primary)
+                                    .padding(.horizontal, 8)
+                                    .padding(.vertical, 3)
+                                    .background(MiuixTheme.primary.opacity(0.12))
+                                    .clipShape(Capsule())
                             }
+                            Image(systemName: "chevron.right")
+                                .font(.caption)
+                                .foregroundStyle(MiuixTheme.textTertiary)
                         }
+                        .padding(14)
+                        .background(MiuixTheme.cardElevated.opacity(0.55))
+                        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        // 选中项用主色描边与阴影区分层次（上游 1771fe98：提供商弹窗卡片层次与灵动弹效）
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                .strokeBorder(
+                                    profile.id == store.activeProfileId ? MiuixTheme.primary.opacity(0.6) : Color.clear,
+                                    lineWidth: 1.5
+                                )
+                        )
+                        .shadow(color: Color.black.opacity(0.06), radius: 6, x: 0, y: 2)
                     }
+                    .buttonStyle(.plain)
+                    .listRowBackground(Color.clear)
+                    .listRowInsets(EdgeInsets(top: 5, leading: 12, bottom: 5, trailing: 12))
+                    .listRowSeparator(.hidden)
                 }
                 .onDelete { offsets in
                     guard let index = offsets.first,

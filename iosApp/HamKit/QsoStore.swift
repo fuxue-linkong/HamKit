@@ -86,10 +86,23 @@ final class QsoStore: ObservableObject {
         save()
     }
 
-    /// 导出到临时文件；失败返回 nil。
+    /// 批量删除（上游 `QsoStore.deleteBatch` 等价，长按多选批量删除用）。
+    func delete(ids: Set<UUID>) {
+        guard !ids.isEmpty else { return }
+        entries.removeAll { ids.contains($0.id) }
+        save()
+    }
+
+    /// 导出全部记录到临时文件；失败返回 nil。
     func export(format: String) -> URL? {
+        export(format: format, entries: entries)
+    }
+
+    /// 导出指定范围记录（全部 / 当前筛选结果 / 所选）。
+    func export(format: String, entries selected: [QsoEntry]) -> URL? {
+        guard !selected.isEmpty else { return nil }
         let text = QsoExporter.shared.export(
-            records: entries.map { $0.toShared() },
+            records: selected.map { $0.toShared() },
             format: format
         )
         let name = QsoExporter.shared.suggestFilename(

@@ -2,9 +2,13 @@
 
 SwiftUI 外壳 + Kotlin Multiplatform 内核。业务算法（SGP4/SDP4、TLE、CW、FT8、SSTV、HF Fax、APRS 报文、QSO、AI 引擎）全部在仓库根目录的 `:shared` 里，Android 与 iOS 跑同一份代码；Swift 侧只负责界面与平台能力（定位、音频、通知、网络、地图、Keychain）。
 
-> 状态：**测试版**（`ios` 分支，2026-11-11 同步 miuix 更新：AI 推理等级与思考过程、自签 HTTPS、
-> 输出上限 65536、卫星歧义自动匹配、`refresh_location` / `add_qso_log` 工具、
-> 局域网 MCP 服务、背景不透明度、用户协议 v2、提醒补发）。
+> 状态：**测试版**（`ios` 分支，2026-12-30 合并 `upstream/miuix` v4.2.0 `06b477d4`：
+> 本分支 Android 工程已与上游完全同步；iOS Swift 侧新增「卫星」一级 Tab、AI 助手开关（默认关闭）、
+> 实验性功能页与测试通知、设置页七分区重排、QSO 日志前缀/精确筛选 + 自定义日期区间 + 长按多选 +
+> 批量删除 10 秒撤销 + 导出所选/范围确认、呼号/频率校验、卫星卡片实时在境相位 + 在境水波进度背景与
+> 最后 3 秒渐隐边框 + 结束后自动补算下一次、横屏雷达自适应高度、AI 设置连接卡「测试连接」就近结果、
+> 加载转圈补齐、定位 traceId 诊断日志与 StatCell/状态色 token；逐项落点与缺口见
+> [docs/UPSTREAM_SYNC_2026-12-30.md](../docs/UPSTREAM_SYNC_2026-12-30.md)）。
 > 功能已对齐 Android 的主要模块，没有 App Store / TestFlight（项目无收入，买不起开发者账号），
 > 以**未签名 IPA** 分发，需自行用 Apple ID 重签。
 >

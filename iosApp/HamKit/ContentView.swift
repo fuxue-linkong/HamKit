@@ -5,8 +5,11 @@ import Foundation
 import Shared
 
 /// iOS 端首页：对齐 fork miuix 分支 `HomeMiuix.kt` 的卡片结构 ——
-/// 时间卡（本地时间大字 + UTC + 天气 + 每日一言）→ 附近过境卫星卡（top5 + 管理）→
-/// 定位详情 / CW / APRS / FT8 / SSTV / QSO 入口卡。
+/// 时间卡（本地时间大字 + UTC + 天气 + 每日一言）→（AI 助手入口，受开关控制）→
+/// 双区定位 / CW / APRS / FT8 / SSTV / QSO 入口卡。
+///
+/// 对齐上游 `0701faa2`（移除首页卫星列表入口，卫星已独立为一级 Tab）与
+/// `6cd512b9`（定位入口标题改为「双区定位」）。
 ///
 /// 与 Android 的差异：
 /// - 天气走 iOS 侧 WeatherStore（高德 Web 服务），嵌在时间卡里；
@@ -15,23 +18,26 @@ struct ContentView: View {
 
     @ObservedObject var model: TrackerModel
     @ObservedObject var location: LocationProvider
+    @ObservedObject private var flags = FeatureFlagsStore.shared
 
     var body: some View {
         MiuixPage {
             HomeTimeCard()
 
-            NearbyPassesCard(model: model)
+            // 卫星列表入口已移除（卫星独立为一级 Tab，上游 0701faa2）。
+
+            if flags.aiAssistantEnabled {
+                EntryCard(
+                    title: "AI 助手",
+                    summary: "卫星过境 / 频率 / 分区，直接问；可调用工具查真实数据",
+                    systemImage: "sparkles",
+                    route: .aiAssistant
+                )
+            }
 
             EntryCard(
-                title: "AI 助手",
-                summary: "卫星过境 / 频率 / 分区，直接问；可调用工具查真实数据",
-                systemImage: "sparkles",
-                route: .aiAssistant
-            )
-
-            EntryCard(
-                title: "定位详情",
-                summary: "定位状态与地面站坐标",
+                title: "双区定位",
+                summary: "查看定位状态与位置地图",
                 systemImage: "location.fill",
                 route: .locationDetail
             )
@@ -92,9 +98,20 @@ private struct HomeTimeCard: View {
                 .font(.system(size: 14).monospacedDigit())
                 .foregroundStyle(MiuixTheme.textSecondary)
 
-            Text(weather.summary)
-                .font(.system(size: 14))
-                .foregroundStyle(MiuixTheme.textSecondary)
+            // 天气尚未拿到且正在请求时给转圈指示（上游 b0ebfd94：加载场景补转圈）
+            if weather.isLoading && weather.now == nil {
+                HStack(spacing: 8) {
+                    ProgressView()
+                        .controlSize(.small)
+                    Text(weather.summary)
+                        .font(.system(size: 14))
+                        .foregroundStyle(MiuixTheme.textSecondary)
+                }
+            } else {
+                Text(weather.summary)
+                    .font(.system(size: 14))
+                    .foregroundStyle(MiuixTheme.textSecondary)
+            }
 
             Text(quote.displayText)
                 .font(.system(size: 12))
@@ -121,85 +138,6 @@ private struct HomeTimeCard: View {
     private static let dateFormatter: DateFormatter = {
         let f = DateFormatter()
         f.dateFormat = "EEE  yyyy-MM-dd"
-        return f
-    }()
-}
-
-// MARK: - 附近过境卫星卡
-
-/// 附近过境卫星 top5 + 「管理」入口，对齐 Android `SatelliteListCardMiuix`：
-/// 标题 17 SemiBold + TextButton「管理」（primary 色），行内名称 14 Medium、
-/// 状态/AOS/最大仰角 12 次要色，「在境」用 SafeColors.successIcon。
-private struct NearbyPassesCard: View {
-
-    @ObservedObject var model: TrackerModel
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Text("附近过境卫星")
-                    .font(.system(size: 17, weight: .semibold))
-                    .foregroundStyle(MiuixTheme.text)
-                Spacer()
-                NavigationLink(value: Route.satelliteManagement) {
-                    Text("管理")
-                        .font(.system(size: 14, weight: .medium))
-                        .foregroundStyle(MiuixTheme.primary)
-                }
-            }
-
-            if model.isSearchingNearby && model.nearbyPasses.isEmpty {
-                HStack(spacing: 8) {
-                    ProgressView()
-                    Text("正在计算过境…")
-                        .font(.system(size: 14))
-                        .foregroundStyle(MiuixTheme.textSecondary)
-                }
-            } else if model.nearbyPasses.isEmpty {
-                Text("48 小时内暂无过境")
-                    .font(.system(size: 14))
-                    .foregroundStyle(MiuixTheme.textSecondary)
-            } else {
-                ForEach(Array(model.nearbyPasses.prefix(5).enumerated()), id: \.element.norad) { _, item in
-                    NavigationLink(value: Route.satelliteDetail(norad: Int32(item.norad))) {
-                        HStack(alignment: .firstTextBaseline) {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(item.name)
-                                    .font(.system(size: 14, weight: .medium))
-                                    .foregroundStyle(MiuixTheme.text)
-                                Text(item.pass.isCurrentlyVisible ? "在境" : "即将过境")
-                                    .font(.system(size: 12))
-                                    .foregroundStyle(item.pass.isCurrentlyVisible ? MiuixTheme.successIcon : MiuixTheme.textSecondary)
-                            }
-                            Spacer()
-                            VStack(alignment: .trailing, spacing: 2) {
-                                Text("AOS " + Self.timeFormatter.string(from: item.pass.aosMs.date))
-                                    .font(.system(size: 12))
-                                    .monospacedDigit()
-                                    .foregroundStyle(MiuixTheme.textSecondary)
-                                Text("最大仰角 \(String(format: "%.0f", item.pass.maxElevationDeg))°")
-                                    .font(.system(size: 12))
-                                    .monospacedDigit()
-                                    .foregroundStyle(MiuixTheme.textSecondary)
-                            }
-                        }
-                    }
-                    .buttonStyle(.plain)
-                }
-            }
-
-            NavigationLink(value: Route.satelliteDetail(norad: model.selectedNorad ?? 0)) {
-                Text("查看雷达与详情")
-                    .font(.system(size: 14, weight: .medium))
-                    .foregroundStyle(MiuixTheme.primary)
-            }
-        }
-        .miuixCard()
-    }
-
-    private static let timeFormatter: DateFormatter = {
-        let f = DateFormatter()
-        f.dateFormat = "MM-dd HH:mm"
         return f
     }()
 }

@@ -378,6 +378,71 @@ final class TrackerModel: ObservableObject {
         if tickCount % 30 == 0 {
             refreshTrack()
         }
+        // 过境实时推进（上游 SatellitePassLiveSync / 967a2b7f 的 iOS 等价）：
+        // 每 5 秒扫一遍附近过境缓存，LOS 已过的卫星单独补算下一次过境并替换条目，
+        // 这样列表卡片能自动从「本次剩余」切换到「下一次 AOS」，无需手动刷新。
+        if tickCount % 5 == 0 {
+            refreshEndedLivePasses(nowMs: nowMs)
+        }
+    }
+
+    /// 已过 LOS 但列表缓存仍持有的过境条目 → 补算下一次过境（后台计算，主线程替换）。
+    private var refillingNorads: Set<Int32> = []
+
+    /// LOS 精度约 10 秒，结束判定后再留 15 秒安全缓冲（上游 PASS_END_GUARD_MS）。
+    private static let passEndGuardMs: Int64 = 15_000
+
+    private func refreshEndedLivePasses(nowMs: Int64) {
+        let ended = nearbyPasses.filter { item in
+            // GEO 过境窗口是 24 小时固定值（恒定可见），不参与「本次结束」补算
+            let isGeoWindow = item.pass.durationSeconds >= 20 * 3600
+            return !isGeoWindow && item.pass.losMs <= nowMs + Self.passEndGuardMs
+                && item.pass.losMs >= nowMs - 10 * 60 * 1000
+        }
+        guard !ended.isEmpty else { return }
+
+        for item in ended {
+            let norad = Int32(item.norad)
+            guard !refillingNorads.contains(norad) else { continue }
+            guard let record = amateurSatellites.first(where: { $0.norad == norad })
+                    ?? satellites.first(where: { $0.norad == norad }) else { continue }
+            refillingNorads.insert(norad)
+            let tle = record.lines
+            let lat = latitude
+            let lon = longitude
+            let alt = altitudeM
+            let fromMs = max(nowMs, item.pass.losMs + Self.passEndGuardMs)
+            let oldLos = item.pass.losMs
+
+            DispatchQueue.global(qos: .utility).async { [weak self] in
+                let result = HamKitApi.shared.nextPasses(
+                    tle: tle,
+                    latitude: lat,
+                    longitude: lon,
+                    altitudeM: alt,
+                    fromMs: fromMs,
+                    searchHours: 48,
+                    maxCount: 1
+                )
+                let next = result.first { $0.losMs > nowMs }
+                DispatchQueue.main.async {
+                    guard let self else { return }
+                    self.refillingNorads.remove(norad)
+                    // 若期间已被全量预测刷新（los 已不是刚才那次），不覆盖新结果
+                    guard let current = self.nearbyPasses.first(where: { $0.norad == norad }) else { return }
+                    guard current.pass.losMs == oldLos else { return }
+                    if let next {
+                        let replacement = Shared.SatelliteNextPass(name: current.name, norad: current.norad, pass: next)
+                        if let idx = self.nearbyPasses.firstIndex(where: { $0.norad == current.norad }) {
+                            self.nearbyPasses[idx] = replacement
+                        }
+                    } else {
+                        self.nearbyPasses.removeAll { $0.norad == current.norad }
+                    }
+                    self.refreshScheduledReminders()
+                }
+            }
+        }
     }
 
     /// 计算雷达图轨迹（前后各 45 分钟、60 秒步长，约 91 个点）。

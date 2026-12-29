@@ -19,22 +19,37 @@ struct SatelliteRadarView: View {
     let norad: Int32
 
     var body: some View {
-        VStack(spacing: 16) {
-            if let position = model.position, model.selectedNorad == norad {
-                RadarView(current: position, track: model.track)
-                    .frame(maxHeight: 360)
-                    .padding()
-                HStack {
-                    Text("仰角 \(String(format: "%.1f°", position.elevationDeg))")
-                    Text("方位 \(String(format: "%.1f°", position.azimuthDeg))")
+        GeometryReader { geometry in
+            // 横屏时按可用高度缩放雷达，避免固定 360 高度在矮屏上被裁切（上游 4b71a87c）
+            let isLandscape = geometry.size.width > geometry.size.height
+            let side = isLandscape
+                ? max(160, min(geometry.size.width - 32, geometry.size.height - 90))
+                : min(geometry.size.width - 32, 360)
+            ScrollView {
+                VStack(spacing: 12) {
+                    if let position = model.position, model.selectedNorad == norad {
+                        RadarView(current: position, track: model.track)
+                            .frame(width: side, height: side)
+                        HStack(spacing: 16) {
+                            Text("仰角 \(String(format: "%.1f°", position.elevationDeg))")
+                            Text("方位 \(String(format: "%.1f°", position.azimuthDeg))")
+                        }
+                        .font(.callout.monospacedDigit())
+                        .foregroundStyle(.secondary)
+                    } else {
+                        HStack(spacing: 8) {
+                            ProgressView()
+                                .controlSize(.small)
+                            Text("等待位置解算…").foregroundStyle(.secondary)
+                        }
+                        .padding(.vertical, 24)
+                    }
                 }
-                .font(.callout.monospacedDigit())
-                .foregroundStyle(.secondary)
-            } else {
-                Text("等待位置解算…").foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity)
+                .padding()
             }
-            Spacer()
         }
+        .background(MiuixTheme.background)
         .navigationTitle("雷达图")
         .navigationBarTitleDisplayMode(.inline)
         .onAppear {
@@ -149,7 +164,7 @@ struct PassRow: View {
                         .padding(.horizontal, 6)
                         .padding(.vertical, 2)
                         .background(Color.green.opacity(0.15))
-                        .foregroundStyle(.green)
+                        .foregroundStyle(MiuixTheme.successIcon)
                         .clipShape(Capsule())
                 }
                 Spacer()
@@ -202,7 +217,7 @@ struct StationEditView: View {
                 Text("地面站坐标")
             } footer: {
                 if let errorMessage {
-                    Text(errorMessage).foregroundStyle(.red)
+                    Text(errorMessage).foregroundStyle(MiuixTheme.danger)
                 }
             }
 

@@ -11,6 +11,9 @@ struct AppRootView: View {
     @StateObject private var model = TrackerModel()
     @StateObject private var location = LocationProvider()
     @ObservedObject private var theme = ThemeStore.shared
+    @ObservedObject private var flags = FeatureFlagsStore.shared
+    /// 当前选中的 Tab（用于「切换 AI 开关后当前页落回设置页」）。
+    @State private var selectedTab: AppTab = .home
     /// 隐私同意状态：未同意时不请求定位（对齐 Android 首启流程：同意前不申请权限）。
     @StateObject private var consent = PrivacyConsentStore.shared
     @Environment(\.scenePhase) private var scenePhase
@@ -20,7 +23,7 @@ struct AppRootView: View {
     @State private var homePath = NavigationPath()
 
     var body: some View {
-        TabView {
+        TabView(selection: $selectedTab) {
             NavigationStack(path: $homePath) {
                 ContentView(model: model, location: location)
                     .navigationDestination(for: Route.self) { route in
@@ -29,6 +32,38 @@ struct AppRootView: View {
             }
             .tabItem {
                 Label("首页", systemImage: "house.fill")
+            }
+            .tag(AppTab.home)
+
+            // 卫星独立为一级页：复用卫星管理页内容，作为 Tab 根页自然没有返回按钮
+            // （对齐上游 2590c604；定位/首页仍可通过路由进入卫星管理页）。
+            NavigationStack {
+                SatelliteManagementView(
+                    model: model,
+                    location: location,
+                    isTopLevelTab: true
+                )
+                .navigationDestination(for: Route.self) { route in
+                    RouteDestination(route: route, model: model, location: location)
+                }
+            }
+            .tabItem {
+                Label("卫星", systemImage: "scope")
+            }
+            .tag(AppTab.satellite)
+
+            // AI 助手开关（默认关闭）开启时才出现在导航栏
+            if flags.aiAssistantEnabled {
+                NavigationStack {
+                    AiAssistantView()
+                        .navigationDestination(for: Route.self) { route in
+                            RouteDestination(route: route, model: model, location: location)
+                        }
+                }
+                .tabItem {
+                    Label("AI", systemImage: "sparkles")
+                }
+                .tag(AppTab.ai)
             }
 
             NavigationStack {
@@ -40,6 +75,7 @@ struct AppRootView: View {
             .tabItem {
                 Label("工具", systemImage: "wrench.and.screwdriver.fill")
             }
+            .tag(AppTab.tools)
 
             NavigationStack {
                 SettingsView(model: model)
@@ -50,6 +86,11 @@ struct AppRootView: View {
             .tabItem {
                 Label("设置", systemImage: "gearshape.fill")
             }
+            .tag(AppTab.settings)
+        }
+        .onChange(of: flags.aiAssistantEnabled) { _ in
+            // 对齐上游：切换 AI 开关后当前页落回设置页（关闭时 AI 页消失，需要重新选页）。
+            selectedTab = .settings
         }
         // 主题：强调色 + 深浅模式（设置里改完立即生效）
         .tint(theme.accentColor)
@@ -108,6 +149,9 @@ struct AppRootView: View {
                 AprsStore.shared.appDidEnterBackground()
             case .active:
                 AudioSession.refreshIfNeeded()
+                // 每次回前台主动重建一次提醒通知（iOS 的 BGAppRefresh 时机由系统决定、
+                // 不可靠；主动重排等价于上游「无后台过境提醒」的自接力兜底）。
+                model.applyReminderSettings()
                 BackgroundReminderScheduler.shared.schedule()
                 // APRS-IS 是常驻 TCP：进后台会被系统挂起，回前台必须确认还在线
                 AprsStore.shared.appDidBecomeActive()
@@ -160,6 +204,16 @@ struct AppRootView: View {
             }
         }
     }
+}
+
+/// 主导航一级页（对应上游 `MainPage`：HOME → SATELLITE →（AI）→ SETTINGS，
+/// iOS 额外保留自有的「工具」Tab 作为功能总入口）。
+private enum AppTab: Hashable {
+    case home
+    case satellite
+    case ai
+    case tools
+    case settings
 }
 
 #Preview {

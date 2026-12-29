@@ -16,7 +16,12 @@ struct SatelliteListItem: Identifiable {
     let isAmateur: Bool
 
     var id: Int32 { record.norad }
-    var isVisible: Bool { pass?.isCurrentlyVisible ?? false }
+    /// 实时「在境」：按当前时刻与 AOS/LOS 比较，而非预测写入时的快照
+    /// （对齐上游 SatellitePassClock / SatellitePassLiveSync 的口径）。
+    var isVisible: Bool {
+        if let pass { return satellitePassIsActive(pass: pass, nowMs: Int64(Date().timeIntervalSince1970 * 1000)) }
+        return false
+    }
     var hasActiveRadio: Bool { radios.contains { $0.isActive } }
 }
 

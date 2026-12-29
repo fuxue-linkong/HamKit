@@ -37,10 +37,23 @@ final class LocationProvider: NSObject, ObservableObject, CLLocationManagerDeleg
     @Published private(set) var statusText: String = "尚未请求"
     /// 最近一次失败分类（nil = 没有失败）；UI 可据此提示。
     @Published private(set) var lastFailure: LocationFailure?
+    /// 是否正在定位（供「获取定位」按钮等场景显示转圈指示，上游 b0ebfd94 的 iOS 对应）。
+    @Published private(set) var isLocating = false
 
     private let manager = CLLocationManager()
     private var retryCount = 0
     private let maxRetries = 3
+
+    // 链路追踪 / 慢检测（对齐上游 6c4b97a4 定位性能诊断基础设施的 iOS 等价）：
+    // 每次发起定位生成短 traceId，终态统一输出 `result=... reason=... totalMs=... slow=...`
+    // 结构化日志到控制台（`simctl spawn ... log show` 或 Xcode Console 可按 traceId 检索）。
+    private var traceId: String?
+    private var lastClassifiedTraceId: String?
+    private var requestStart: Date?
+    private var cacheUsed = false
+    /// 慢检测阈值（毫秒）：缓存秒回 800ms / 真实定位 4000ms，与 Android 端阈值思路一致。
+    private static let slowThresholdCacheMs: Double = 800
+    private static let slowThresholdLocationMs: Double = 4_000
 
     /// 缓存秒回阈值（对齐上游常量）：精度 50m、时效 10 分钟。
     private static let cacheMaxAccuracyMeters: CLLocationAccuracy = 50
@@ -67,32 +80,50 @@ final class LocationProvider: NSObject, ObservableObject, CLLocationManagerDeleg
     /// 请求前台定位权限并发起一次定位。
     /// 权限已授权且缓存秒回达标时，`coordinate` 立即可用（UI 无需等待）。
     func requestLocation() {
+        let tid = String(UUID().uuidString.prefix(8))
+        traceId = tid
+        requestStart = Date()
+        cacheUsed = false
+        lastClassifiedTraceId = nil
+
         switch manager.authorizationStatus {
         case .notDetermined:
             statusText = "等待授权"
             lastFailure = nil
+            isLocating = true
             manager.requestWhenInUseAuthorization()
+            logTrace("start", "WAIT_PERMISSION", extra: "phase=auth")
         case .authorizedWhenInUse, .authorizedAlways:
             // 系统定位总开关关闭：预检直接给可操作提示，不再等超时（对齐上游预检）
             if !CLLocationManager.locationServicesEnabled() {
                 statusText = LocationFailure.locationOff.text
                 lastFailure = .locationOff
+                isLocating = false
+                logTrace("FAIL", "LOCATION_DISABLED")
                 return
             }
             lastFailure = nil
             if let cached = manager.location, isCacheUsable(cached) {
                 // 缓存秒回：先给 UI 一个可用的坐标，真实定位稍后自动替换
+                cacheUsed = true
                 apply(cached)
+                isLocating = false
                 statusText = "定位中…（先用缓存位置）"
+                logTrace("OK", "CACHED_LOCATION")
             } else {
                 statusText = "定位中…"
+                isLocating = true
             }
             manager.requestLocation()
         case .denied, .restricted:
             statusText = LocationFailure.noPermission.text
             lastFailure = .noPermission
+            isLocating = false
+            logTrace("FAIL", "NO_PERMISSION")
         @unknown default:
             statusText = LocationFailure.unknown.text
+            isLocating = false
+            logTrace("FAIL", "UNKNOWN_ERROR")
         }
     }
 
@@ -140,14 +171,18 @@ final class LocationProvider: NSObject, ObservableObject, CLLocationManagerDeleg
         switch manager.authorizationStatus {
         case .authorizedWhenInUse, .authorizedAlways:
             statusText = "定位中…"
+            isLocating = true
             manager.requestLocation()
         case .denied, .restricted:
             statusText = LocationFailure.noPermission.text
             lastFailure = .noPermission
+            isLocating = false
+            logTrace("FAIL", "NO_PERMISSION")
         case .notDetermined:
             statusText = "等待授权"
         @unknown default:
             statusText = LocationFailure.unknown.text
+            isLocating = false
         }
     }
 
@@ -156,6 +191,8 @@ final class LocationProvider: NSObject, ObservableObject, CLLocationManagerDeleg
         retryCount = 0
         lastFailure = nil
         apply(last)
+        isLocating = false
+        logTrace("OK", cacheUsed ? "GPS_AFTER_CACHE" : "GPS")
     }
 
     func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
@@ -176,10 +213,14 @@ final class LocationProvider: NSObject, ObservableObject, CLLocationManagerDeleg
                 // 重试耗尽：允许缓存兜底（精度放宽到秒回阈值内），否则归为 timeout
                 if let cached = manager.location, isCacheUsable(cached) {
                     apply(cached)
+                    isLocating = false
                     statusText = "暂时拿不到新定位，已使用最近的缓存位置"
+                    logTrace("FALLBACK", "CACHE_FALLBACK")
                 } else {
                     statusText = LocationFailure.timeout.text
                     lastFailure = .timeout
+                    isLocating = false
+                    logTrace("TIMEOUT", "NO_RESPONSE")
                 }
             }
             return
@@ -196,9 +237,29 @@ final class LocationProvider: NSObject, ObservableObject, CLLocationManagerDeleg
         }
         statusText = failure.text
         lastFailure = failure
+        isLocating = false
+        logTrace("FAIL", failure == .noPermission ? "NO_PERMISSION" : "UNKNOWN_ERROR")
     }
 
     // MARK: - 私有
+
+    /// 输出统一格式的定位链路结果日志（对齐 Android `LocationHelper` 的 `[链路:...]` 格式）。
+    private func logTrace(_ result: String, _ reason: String, extra: String? = nil) {
+        guard let tid = traceId else { return }
+        // 每个 traceId 只记一条终态日志；start 阶段用独立 key，不与终态互相吞掉
+        let key = result == "start" ? tid + ":start" : tid
+        guard lastClassifiedTraceId != key else { return }
+        lastClassifiedTraceId = key
+        let elapsedMs = requestStart.map { Int(Date().timeIntervalSince($0) * 1000) } ?? 0
+        let threshold = cacheUsed ? Self.slowThresholdCacheMs : Self.slowThresholdLocationMs
+        let slow = Double(elapsedMs) > threshold
+        var line = "[定位链路:\(tid)] result=\(result) reason=\(reason) totalMs=\(elapsedMs) slow=\(slow)"
+        if slow {
+            line += " slowReason=\(cacheUsed ? "CACHE_SLOW" : "GPS_SLOW")"
+        }
+        if let extra { line += " " + extra }
+        print(line)
+    }
 
     /// CLLocationCoordinate2D 不符合 Equatable，按精度阈值比较两个坐标是否一致。
     private static func samePoint(_ a: CLLocationCoordinate2D, _ b: CLLocationCoordinate2D?) -> Bool {

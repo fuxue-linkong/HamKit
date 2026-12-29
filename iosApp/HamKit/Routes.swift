@@ -10,6 +10,7 @@ enum Route: Hashable {
     case privacyPolicy
     case colorPalette
     case permissions
+    case lab
 
     // MARK: 卫星链路（全部做实）
     case satelliteManagement

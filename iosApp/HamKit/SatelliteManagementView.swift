@@ -8,17 +8,21 @@ struct SatelliteManagementView: View {
 
     @ObservedObject var model: TrackerModel
     @ObservedObject var location: LocationProvider
+    /// 作为「卫星」一级 Tab 的根页时为 true：标题用「卫星」且隐藏返回按钮（上游 2590c604）。
+    let isTopLevelTab: Bool
     @ObservedObject var categoryManager = SatelliteCategoryManager.shared
     @ObservedObject private var weather = WeatherStore.shared
     @ObservedObject private var store = SatelliteStore.shared
     @State private var now = Date()
     @State private var expanded: Set<Int32> = []
 
-    private let ticker = Timer.publish(every: 5, on: .main, in: .common).autoconnect()
+    /// 每秒刷新一次：倒计时、在境相位切换与最后 3 秒边框渐隐都需要秒级精度。
+    private let ticker = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
 
-    init(model: TrackerModel, location: LocationProvider) {
+    init(model: TrackerModel, location: LocationProvider, isTopLevelTab: Bool = false) {
         self.model = model
         self.location = location
+        self.isTopLevelTab = isTopLevelTab
     }
 
     var body: some View {
@@ -39,8 +43,16 @@ struct SatelliteManagementView: View {
 
             Section {
                 if store.visibleItems.isEmpty {
-                    Text(store.filter.isActive ? "没有符合筛选条件的卫星" : "没有卫星数据")
-                        .foregroundStyle(.secondary)
+                    if model.isLoadingSatellites && !store.filter.isActive {
+                        HStack(spacing: 10) {
+                            ProgressView()
+                            Text("正在拉取卫星目录…")
+                                .foregroundStyle(.secondary)
+                        }
+                    } else {
+                        Text(store.filter.isActive ? "没有符合筛选条件的卫星" : "没有卫星数据")
+                            .foregroundStyle(.secondary)
+                    }
                 }
                 ForEach(store.visibleItems) { item in
                     satelliteCard(item)
@@ -50,8 +62,9 @@ struct SatelliteManagementView: View {
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
         .background(MiuixTheme.background)
-        .navigationTitle("卫星详情")
+        .navigationTitle(isTopLevelTab ? "卫星" : "卫星详情")
         .navigationBarTitleDisplayMode(.large)
+        .navigationBarBackButtonHidden(isTopLevelTab)
         .onReceive(ticker) { now = $0 }
         .onAppear {
             WeatherStore.shared.refresh(latitude: model.latitude, longitude: model.longitude)
@@ -126,13 +139,20 @@ struct SatelliteManagementView: View {
                     Button {
                         location.requestLocation()
                     } label: {
-                        Text("获取定位")
-                            .font(.subheadline.weight(.medium))
-                            .padding(.horizontal, 14)
-                            .padding(.vertical, 8)
-                            .background(Color.accentColor)
-                            .foregroundStyle(.white)
-                            .clipShape(RoundedRectangle(cornerRadius: 9))
+                        HStack(spacing: 6) {
+                            if location.isLocating {
+                                ProgressView()
+                                    .controlSize(.small)
+                                    .tint(.white)
+                            }
+                            Text("获取定位")
+                                .font(.subheadline.weight(.medium))
+                        }
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 8)
+                        .background(Color.accentColor)
+                        .foregroundStyle(.white)
+                        .clipShape(RoundedRectangle(cornerRadius: 9))
                     }
                     .buttonStyle(.borderless)
                     VStack(alignment: .leading, spacing: 2) {
@@ -148,13 +168,20 @@ struct SatelliteManagementView: View {
                     Button {
                         model.loadSatellites(force: true)
                     } label: {
-                        Text("更新卫星源")
-                            .font(.subheadline.weight(.medium))
-                            .padding(.horizontal, 14)
-                            .padding(.vertical, 8)
-                            .background(Color.accentColor)
-                            .foregroundStyle(.white)
-                            .clipShape(RoundedRectangle(cornerRadius: 9))
+                        HStack(spacing: 6) {
+                            if model.isLoadingSatellites {
+                                ProgressView()
+                                    .controlSize(.small)
+                                    .tint(.white)
+                            }
+                            Text("更新卫星源")
+                                .font(.subheadline.weight(.medium))
+                        }
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 8)
+                        .background(Color.accentColor)
+                        .foregroundStyle(.white)
+                        .clipShape(RoundedRectangle(cornerRadius: 9))
                     }
                     .buttonStyle(.borderless)
                     .disabled(model.isLoadingSatellites)
@@ -169,12 +196,10 @@ struct SatelliteManagementView: View {
         .listRowSeparator(.hidden)
     }
 
+    /// 统一用 StatCell（上游 99d8f98c：Primary 档 22pt 大数字，替代散落的裸 Text）
     private func statItem(_ value: String, _ label: String) -> some View {
-        VStack(spacing: 2) {
-            Text(value).font(.title2.weight(.semibold)).monospacedDigit().foregroundStyle(Color.accentColor)
-            Text(label).font(.caption).foregroundStyle(.secondary)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
+        StatCell(value: value, label: label, emphasis: .primary, valueColor: MiuixTheme.primary)
+            .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     // MARK: - 卫星卡片
@@ -184,8 +209,24 @@ struct SatelliteManagementView: View {
             .compactMap { categoryManager.snapshot.category(byId: $0)?.name }
             .sorted()
         let hasCategory = !categoryNames.isEmpty
+        let cardContent = cardBody(item: item, hasCategory: hasCategory, categoryNames: categoryNames)
+        let cardFill = hasCategory ? MiuixTheme.primary.opacity(0.08) : MiuixTheme.card
+        let nowMs = Int64(now.timeIntervalSince1970 * 1000)
+        return SatellitePassCardContainer(
+            progress: satellitePassProgress(pass: item.pass, nowMs: nowMs),
+            active: satellitePassIsActive(pass: item.pass, nowMs: nowMs),
+            borderAlpha: satellitePassBorderAlpha(pass: item.pass, nowMs: nowMs),
+            accentColor: MiuixTheme.primary
+        ) {
+            cardContent
+                .background(cardFill)
+        }
+        .listRowSeparator(.hidden)
+        .listRowInsets(EdgeInsets(top: 5, leading: 12, bottom: 5, trailing: 12))
+    }
 
-        return VStack(alignment: .leading, spacing: 10) {
+    private func cardBody(item: SatelliteListItem, hasCategory: Bool, categoryNames: [String]) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .top) {
                 NavigationLink(value: Route.satelliteDetail(norad: item.record.norad)) {
                     VStack(alignment: .leading, spacing: 2) {
@@ -224,10 +265,12 @@ struct SatelliteManagementView: View {
                     }
                     .buttonStyle(.borderless)
                     Button {
-                        if expanded.contains(item.record.norad) {
-                            expanded.remove(item.record.norad)
-                        } else {
-                            expanded.insert(item.record.norad)
+                        withAnimation(.easeInOut(duration: 0.25)) {
+                            if expanded.contains(item.record.norad) {
+                                expanded.remove(item.record.norad)
+                            } else {
+                                expanded.insert(item.record.norad)
+                            }
                         }
                     } label: {
                         Image(systemName: expanded.contains(item.record.norad) ? "chevron.up" : "chevron.down")
@@ -239,7 +282,7 @@ struct SatelliteManagementView: View {
             }
 
             if let status = item.amsatStatus {
-                chip(status, color: status.localizedCaseInsensitiveContains("HEARD") ? .green : .secondary)
+                chip(status, color: status.localizedCaseInsensitiveContains("HEARD") ? MiuixTheme.successIcon : .secondary)
             }
 
             if !item.modes.isEmpty || hasCategory {
@@ -278,7 +321,7 @@ struct SatelliteManagementView: View {
                                 Spacer()
                                 Text(radio.status)
                                     .font(.caption2)
-                                    .foregroundStyle(radio.isActive ? Color.green : Color.secondary)
+                                    .foregroundStyle(radio.isActive ? MiuixTheme.successIcon : Color.secondary)
                             }
                         }
                     }
@@ -303,14 +346,6 @@ struct SatelliteManagementView: View {
             timeBadge(item.pass)
         }
         .padding(14)
-        .background(hasCategory ? MiuixTheme.primary.opacity(0.08) : MiuixTheme.card)
-        .clipShape(RoundedRectangle(cornerRadius: MiuixTheme.radius, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 12)
-                .stroke(item.isVisible ? Color.accentColor : Color.clear, lineWidth: 1.5)
-        )
-        .listRowSeparator(.hidden)
-        .listRowInsets(EdgeInsets(top: 5, leading: 12, bottom: 5, trailing: 12))
     }
 
     private func chip(_ text: String, color: Color) -> some View {
@@ -350,17 +385,20 @@ struct SatelliteManagementView: View {
 
     @ViewBuilder
     private func timeBadge(_ pass: PassSnapshot?) -> some View {
-        if let pass {
-            if pass.isCurrentlyVisible {
-                HStack {
-                    badge("出境", Self.dateFormatter.string(from: pass.losMs.date))
-                    Spacer()
-                    badge("剩余", remainingText(until: pass.losMs))
-                }
-            } else {
-                badge("AOS", Self.dateFormatter.string(from: pass.aosMs.date))
+        // 用实时相位（按当前 now 推导）而非预测写入时的 isCurrentlyVisible 快照：
+        // AOS 到点立即从「AOS 倒计时」切到「在境剩余」，LOS 到点显示已结束并等待续算。
+        switch satellitePassClockState(pass: pass, nowMs: Int64(now.timeIntervalSince1970 * 1000)) {
+        case .inPass(_, let remaining):
+            HStack {
+                badge("出境", Self.dateFormatter.string(from: (pass?.losMs ?? 0).date))
+                Spacer()
+                badge("剩余", remaining)
             }
-        } else {
+        case .upcoming(let aosText, _):
+            badge("AOS", aosText)
+        case .ended:
+            badge("本次已过", "正在更新下一次…")
+        case .none:
             badge("无过境窗口", "48 小时内不可见")
         }
     }

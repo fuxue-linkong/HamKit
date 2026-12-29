@@ -14,6 +14,10 @@ final class ReminderSettingsStore: ObservableObject {
     @Published var leadMinutes: Int {
         didSet { defaults.set(leadMinutes, forKey: "hamkit.reminder.lead_minutes") }
     }
+    /// 提醒通知声音（对应上游 `reminder_sound` 开关）。
+    @Published var soundEnabled: Bool {
+        didSet { defaults.set(soundEnabled, forKey: "hamkit.reminder.sound_enabled") }
+    }
 
     private let defaults = UserDefaults.standard
 
@@ -21,6 +25,7 @@ final class ReminderSettingsStore: ObservableObject {
         enabled = defaults.object(forKey: "hamkit.reminder.enabled") as? Bool ?? true
         let stored = defaults.object(forKey: "hamkit.reminder.lead_minutes") as? Int
         leadMinutes = stored ?? 5
+        soundEnabled = defaults.object(forKey: "hamkit.reminder.sound_enabled") as? Bool ?? true
     }
 
     var leadSeconds: TimeInterval { TimeInterval(leadMinutes * 60) }
@@ -34,87 +39,134 @@ struct SettingsView: View {
     @ObservedObject var model: TrackerModel
     @ObservedObject private var reminderSettings = ReminderSettingsStore.shared
     @ObservedObject private var theme = ThemeStore.shared
+    @ObservedObject private var flags = FeatureFlagsStore.shared
     @State private var showRevokeConfirm = false
 
     var body: some View {
         MiuixPage {
-            // 观测
-            MiuixGroupCard {
-                navRow(.locationDetail, "定位详情", summary: "定位状态与地面站坐标", systemImage: "location")
-                navRow(.reminderList, "过境提醒列表", summary: "本地通知提醒即将过境的卫星", systemImage: "bell")
-            }
-
-            // 过境提醒（对应 fork「日程提醒」分组）
-            MiuixGroupCard {
-                MiuixSwitchRow(
-                    title: "启用过境提醒",
-                    summary: "在卫星过境前发出本地通知",
-                    systemImage: "notifications",
-                    isOn: $reminderSettings.enabled
-                )
-                MiuixMenuRow(
-                    title: "提前量",
-                    systemImage: "clock",
-                    disabled: !reminderSettings.enabled,
-                    options: ReminderSettingsStore.leadOptions,
-                    label: { "提前 \($0) 分钟" },
-                    selection: $reminderSettings.leadMinutes
-                )
-            }
-
-            // 外观
-            MiuixGroupCard {
-                navRow(
-                    .colorPalette,
-                    "主题配色",
-                    summary: theme.appearance.label + " · " + theme.accent.label,
-                    systemImage: "paintpalette"
-                )
-            }
-
-            // 数据源
-            MiuixGroupCard {
-                MiuixValueRow(title: "TLE 源", value: "tle.hamkit.click（amateur + satnogs + active）")
-                MiuixValueRow(title: "轨道目录", value: "\(model.satellites.count) 颗")
-                MiuixValueRow(title: "业余卫星", value: "\(model.amateurSatellites.count) 颗")
-                MiuixValueRow(title: "更新于", value: model.lastUpdatedText)
-                MiuixValueRow(title: "转发器（SatNOGS）", value: model.transmitterStatusText)
-                actionRow(
-                    "立即刷新 TLE",
-                    summary: "重新拉取并解析轨道数据",
-                    systemImage: "arrow.triangle.2.circlepath",
-                    isLoading: model.isLoadingSatellites
-                ) {
-                    model.loadSatellites(force: true)
-                }
-                actionRow(
-                    "重新拉取转发器频率",
-                    summary: "从 SatNOGS 同步转发器",
-                    systemImage: "antenna.radiowaves.left.and.right",
-                    isLoading: model.isTransmittersLoading
-                ) {
-                    model.loadTransmitters()
+            // 对齐上游 80526ee1：七分区同序 + 分区标题 + 行首图标 + 行尾箭头。
+            // 平台差异映射：Android「更新」分区的 APK 自更新检查在 iOS 无对应机制
+            // （未签名 IPA 由用户重签安装），因此该区放数据源更新动作。
+            VStack(alignment: .leading, spacing: 6) {
+                SettingsSectionTitle("更新")
+                MiuixGroupCard {
+                    actionRow(
+                        "立即刷新 TLE",
+                        summary: "重新拉取并解析轨道数据（tle.hamkit.click）",
+                        systemImage: "arrow.triangle.2.circlepath",
+                        isLoading: model.isLoadingSatellites
+                    ) {
+                        model.loadSatellites(force: true)
+                    }
+                    actionRow(
+                        "重新拉取转发器频率",
+                        summary: "从 SatNOGS 同步转发器",
+                        systemImage: "antenna.radiowaves.left.and.right",
+                        isLoading: model.isTransmittersLoading
+                    ) {
+                        model.loadTransmitters()
+                    }
                 }
             }
 
-            // 隐私
-            MiuixGroupCard {
-                navRow(.privacyPolicy, "隐私政策", summary: "数据处理与第三方服务说明", systemImage: "hand.raised")
-                navRow(.permissions, "权限管理", summary: "定位 / 麦克风权限状态", systemImage: "lock.shield")
-                MiuixArrowRow(
-                    title: "撤回隐私同意",
-                    summary: "撤回后重新走首次启动同意流程",
-                    systemImage: "arrow.uturn.backward",
-                    destructive: true
-                ) {
-                    showRevokeConfirm = true
+            VStack(alignment: .leading, spacing: 6) {
+                SettingsSectionTitle("外观")
+                MiuixGroupCard {
+                    navRow(
+                        .colorPalette,
+                        "主题配色",
+                        summary: theme.appearance.label + " · " + theme.accent.label,
+                        systemImage: "paintpalette"
+                    )
                 }
             }
 
-            // 关于
-            MiuixGroupCard {
-                navRow(.about, "关于 HamKit", summary: "版本与开发者名单", systemImage: "info.circle")
-                MiuixValueRow(title: "内核版本", value: HamKitApi.shared.version())
+            VStack(alignment: .leading, spacing: 6) {
+                SettingsSectionTitle("日程提醒")
+                MiuixGroupCard {
+                    MiuixSwitchRow(
+                        title: "启用过境提醒",
+                        summary: "在卫星过境前发出本地通知",
+                        systemImage: "notifications",
+                        isOn: $reminderSettings.enabled
+                    )
+                    MiuixMenuRow(
+                        title: "提前量",
+                        systemImage: "clock",
+                        disabled: !reminderSettings.enabled,
+                        options: ReminderSettingsStore.leadOptions,
+                        label: { "提前 \($0) 分钟" },
+                        selection: $reminderSettings.leadMinutes
+                    )
+                    MiuixSwitchRow(
+                        title: "提醒声音",
+                        summary: "关闭后通知静默送达（系统通知音量由系统设置控制）",
+                        systemImage: "speaker.wave.2",
+                        isOn: $reminderSettings.soundEnabled,
+                        disabled: !reminderSettings.enabled
+                    )
+                    navRow(.reminderList, "过境提醒列表", summary: "查看与管理已订阅提醒的卫星", systemImage: "bell")
+                }
+            }
+
+            VStack(alignment: .leading, spacing: 6) {
+                SettingsSectionTitle("实验性功能")
+                MiuixGroupCard {
+                    navRow(.lab, "实验性功能", summary: "测试过境通知与实验性入口", systemImage: "flask")
+                }
+            }
+
+            VStack(alignment: .leading, spacing: 6) {
+                SettingsSectionTitle("数据管理")
+                MiuixGroupCard {
+                    MiuixValueRow(title: "TLE 源", value: "tle.hamkit.click（amateur + satnogs + active）")
+                    MiuixValueRow(title: "轨道目录", value: "\(model.satellites.count) 颗")
+                    MiuixValueRow(title: "业余卫星", value: "\(model.amateurSatellites.count) 颗")
+                    MiuixValueRow(title: "更新于", value: model.lastUpdatedText)
+                    MiuixValueRow(title: "转发器（SatNOGS）", value: model.transmitterStatusText)
+                }
+            }
+
+            // AI 助手开关（默认关闭）：关闭时导航栏不显示 AI 页，设置里也隐藏 AI 设置入口
+            VStack(alignment: .leading, spacing: 6) {
+                SettingsSectionTitle("AI 助手")
+                MiuixGroupCard {
+                    MiuixSwitchRow(
+                        title: "AI 助手",
+                        summary: "开启后导航栏显示 AI 助手页",
+                        systemImage: "sparkles",
+                        isOn: Binding(
+                            get: { flags.aiAssistantEnabled },
+                            set: { flags.aiAssistantEnabled = $0 }
+                        )
+                    )
+                    if flags.aiAssistantEnabled {
+                        navRow(
+                            .aiSettings,
+                            "AI 助手设置",
+                            summary: "模型、推理等级、工具与 MCP 服务配置",
+                            systemImage: "slider.horizontal.3"
+                        )
+                    }
+                }
+            }
+
+            VStack(alignment: .leading, spacing: 6) {
+                SettingsSectionTitle("关于与帮助")
+                MiuixGroupCard {
+                    navRow(.about, "关于 HamKit", summary: "版本与开发者名单", systemImage: "info.circle")
+                    navRow(.privacyPolicy, "隐私政策", summary: "数据处理与第三方服务说明", systemImage: "hand.raised")
+                    navRow(.permissions, "权限管理", summary: "定位 / 麦克风权限状态", systemImage: "lock.shield")
+                    MiuixArrowRow(
+                        title: "撤回隐私同意",
+                        summary: "撤回后重新走首次启动同意流程",
+                        systemImage: "arrow.uturn.backward",
+                        destructive: true
+                    ) {
+                        showRevokeConfirm = true
+                    }
+                    MiuixValueRow(title: "内核版本", value: HamKitApi.shared.version())
+                }
             }
         }
         .navigationTitle("设置")
@@ -134,6 +186,9 @@ struct SettingsView: View {
             Button("取消", role: .cancel) {}
         }
         .onChange(of: reminderSettings.leadMinutes) { _ in
+            model.applyReminderSettings()
+        }
+        .onChange(of: reminderSettings.soundEnabled) { _ in
             model.applyReminderSettings()
         }
         // 路由目标由 AppRootView 统一注册，避免同一 stack 重复注册 for: Route.self
@@ -263,12 +318,16 @@ private struct ContributorRow: View {
     var body: some View {
         Link(destination: contributor.homeURL ?? URL(string: "https://github.com")!) {
             HStack(spacing: 12) {
-                AsyncImage(url: contributor.avatarURL) { image in
-                    image.resizable().scaledToFill()
-                } placeholder: {
-                    Image(systemName: "person.crop.circle.fill")
-                        .resizable()
-                        .foregroundStyle(MiuixTheme.textTertiary)
+                AsyncImage(url: contributor.avatarURL) { phase in
+                    switch phase {
+                    case .success(let image):
+                        image.resizable().scaledToFill()
+                    default:
+                        // 加载中或失败（离线/被墙）都落兜底头像，不留空白圈
+                        Image(systemName: "person.crop.circle.fill")
+                            .resizable()
+                            .foregroundStyle(MiuixTheme.textTertiary)
+                    }
                 }
                 .frame(width: 36, height: 36)
                 .clipShape(Circle())
