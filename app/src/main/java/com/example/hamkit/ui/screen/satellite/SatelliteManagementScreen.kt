@@ -1,5 +1,10 @@
 package com.example.hamkit.ui.screen.satellite
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -30,7 +35,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.rounded.Category
-import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.FilterList
 import androidx.compose.material.icons.rounded.Notifications
@@ -38,14 +42,17 @@ import androidx.compose.material.icons.rounded.NotificationsNone
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.State
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -64,6 +71,8 @@ import com.example.hamkit.data.satellite.SatelliteStatusTracker
 import com.example.hamkit.ui.LocalMainViewModel
 import com.example.hamkit.ui.applyFilterToItems
 import com.example.hamkit.ui.isSatelliteSourceExpired
+import com.example.hamkit.ui.component.StatCell
+import com.example.hamkit.ui.component.StatEmphasis
 import com.example.hamkit.ui.navigation3.LocalNavigator
 import com.example.hamkit.ui.navigation3.Route
 import com.example.hamkit.ui.theme.LocalCardAlpha
@@ -71,24 +80,24 @@ import com.example.hamkit.ui.theme.LocalEnableBlur
 import com.example.hamkit.ui.theme.SafeColors
 import com.example.hamkit.ui.util.BlurredBar
 import com.example.hamkit.ui.util.rememberBlurBackdrop
-import kotlinx.coroutines.delay
 import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
+import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
-import java.time.Duration
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import com.example.hamkit.ui.theme.Radii
 
 /**
  * 卫星管理页入口：按当前界面风格分发到 Miuix / Material 实现。
@@ -102,13 +111,38 @@ fun SatelliteManagementScreen() {
 }
 
 /**
+ * 导航栏「卫星」一级页面。
+ *
+ * 与 [SatelliteManagementScreen] 共用列表内容，区别只是没有返回按钮，
+ * 并在内容底部叠加一级导航（底栏/侧栏）所需的内边距。
+ */
+@Composable
+fun SatelliteTabScreen(bottomInnerPadding: androidx.compose.ui.unit.Dp) {
+    when (com.example.hamkit.ui.LocalUiMode.current) {
+        com.example.hamkit.ui.UiMode.Miuix -> SatelliteManagementMiuix(
+            showBackButton = false,
+            bottomInnerPadding = bottomInnerPadding,
+        )
+        com.example.hamkit.ui.UiMode.Material -> SatelliteManagementMaterial(
+            showBackButton = false,
+            bottomInnerPadding = bottomInnerPadding,
+        )
+    }
+}
+
+/**
  * 卫星管理页 Miuix 风格：展示附近过境卫星，支持筛选、分类、实时 AMSAT 状态、
  * BJT 分段时间线、在境倒计时等。
  */
 @Composable
-fun SatelliteManagementMiuix() {
+fun SatelliteManagementMiuix(
+    showBackButton: Boolean = true,
+    bottomInnerPadding: androidx.compose.ui.unit.Dp = androidx.compose.ui.unit.Dp(0f),
+) {
     val navigator = LocalNavigator.current
     val mainViewModel = LocalMainViewModel.current
+    // 页面 RESUMED 期间每秒推进过境状态（AOS/LOS 自动切换、结束后补算下一次）
+    rememberSatellitePassLiveUpdates()
     val locationState by mainViewModel.locationState
     val satelliteState by mainViewModel.satelliteState
     val categoryConfig by mainViewModel.satelliteCategoryConfig
@@ -122,21 +156,37 @@ fun SatelliteManagementMiuix() {
     val blurActive = backdrop != null
     val barColor = if (blurActive) Color.Transparent else colorScheme.surface
     val scrollBehavior = MiuixScrollBehavior()
+    // C2 整改：提醒切换后消费 ViewModel 的一次性反馈消息，用 Snackbar 显示
+    val snackbarHostState = remember { top.yukonga.miuix.kmp.basic.SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(Unit) {
+        snapshotFlow { mainViewModel.reminderFeedback.value }
+            .collect { feedback ->
+                if (feedback != null) {
+                    snackbarHostState.showSnackbar(feedback)
+                    mainViewModel.consumeReminderFeedback()
+                }
+            }
+    }
 
     Scaffold(
         topBar = {
             BlurredBar(backdrop) {
                 top.yukonga.miuix.kmp.basic.TopAppBar(
                     color = barColor,
-                    title = stringResource(R.string.satellite_management),
+                    title = stringResource(
+                        if (showBackButton) R.string.satellite_management else R.string.satellite
+                    ),
                     navigationIcon = {
-                        Box(modifier = Modifier.padding(start = 12.dp)) {
-                            IconButton(onClick = dropUnlessResumed { navigator.pop() }) {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                                    contentDescription = null,
-                                    tint = colorScheme.onBackground
-                                )
+                        if (showBackButton) {
+                            Box(modifier = Modifier.padding(start = 12.dp)) {
+                                IconButton(onClick = dropUnlessResumed { navigator.pop() }) {
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                        contentDescription = null,
+                                        tint = colorScheme.onBackground
+                                    )
+                                }
                             }
                         }
                     },
@@ -145,6 +195,9 @@ fun SatelliteManagementMiuix() {
             }
         },
         popupHost = { },
+        snackbarHost = {
+            top.yukonga.miuix.kmp.basic.SnackbarHost(state = snackbarHostState)
+        },
         contentWindowInsets = WindowInsets.systemBars
             .add(WindowInsets.displayCutout)
             .only(WindowInsetsSides.Horizontal)
@@ -168,7 +221,8 @@ fun SatelliteManagementMiuix() {
             onToggleReminder = mainViewModel::toggleSatelliteReminder,
             onGetLocation = mainViewModel::refreshLocationOnly,
             onUpdateSource = mainViewModel::refreshSatelliteSourceOnly,
-            contentPadding = innerPadding
+            contentPadding = innerPadding,
+            bottomInnerPadding = bottomInnerPadding,
         )
 
         if (showFilterDialog) {
@@ -211,7 +265,8 @@ private fun SatelliteManagementContent(
     onToggleReminder: (Int) -> Unit,
     onGetLocation: () -> Unit,
     onUpdateSource: () -> Unit,
-    contentPadding: PaddingValues
+    contentPadding: PaddingValues,
+    bottomInnerPadding: androidx.compose.ui.unit.Dp = androidx.compose.ui.unit.Dp(0f),
 ) {
     // 订阅 AMSAT 状态字典，状态变化时触发重组以更新 effectiveStatus / isInherited
     @Suppress("UnusedVariable")
@@ -228,22 +283,15 @@ private fun SatelliteManagementContent(
     }
     val totalCount = satelliteItems.size
     val categorizedNumbers = categoryConfig.categorizedCatalogNumbers
-    // 预计算已分类数量：列表规模可达 1.6 万，且本页存在 5 秒一次的倒计时重组
+    // 预计算已分类数量：列表规模可达 1.6 万，且列表行会随倒计时每秒重组
     val categorizedCount = remember(satelliteItems, categorizedNumbers) {
         satelliteItems.count { it.catalogNumber in categorizedNumbers }
     }
 
-    // 统一倒计时时钟：仅当有在境卫星时每 5 秒更新，避免每颗卫星各自 LaunchedEffect
-    var inPassNowMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    val hasInPassSatellites = filteredSatellites.any { it.isCurrentlyVisible }
-    LaunchedEffect(hasInPassSatellites) {
-        if (hasInPassSatellites) {
-            while (true) {
-                inPassNowMillis = System.currentTimeMillis()
-                delay(5000)
-            }
-        }
-    }
+    // 统一每秒时钟：只要存在带过境信息的卫星就更新。
+    // 以 State 传给行内读取，父级不订阅其变化，避免整页每秒重组。
+    val hasPassSatellites = filteredSatellites.any { it.pass != null }
+    val liveNowMillis = rememberLiveNowMillis(hasPassSatellites)
 
     // 预计算每颗卫星的有效状态（含延续标记），避免 items 块内逐项查询触发重组
     val statusCache = remember(statusEntries, filteredSatellites) {
@@ -272,7 +320,12 @@ private fun SatelliteManagementContent(
             .padding(contentPadding)
             .overScrollVertical()
             .scrollEndHaptic(),
-        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
+        contentPadding = PaddingValues(
+            start = 12.dp,
+            top = 12.dp,
+            end = 12.dp,
+            bottom = 12.dp + bottomInnerPadding,
+        ),
         verticalArrangement = Arrangement.spacedBy(12.dp),
         overscrollEffect = null,
     ) {
@@ -300,7 +353,17 @@ private fun SatelliteManagementContent(
         // 占位态 / 列表
         when {
             satelliteState.isSatelliteLoading && filteredSatellites.isEmpty() -> {
-                item { SatellitePlaceholderCard { Text(stringResource(R.string.processing)) } }
+                item {
+                    SatellitePlaceholderCard {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            InfiniteProgressIndicator(modifier = Modifier.size(20.dp))
+                            Text(stringResource(R.string.processing))
+                        }
+                    }
+                }
             }
             satelliteState.satelliteError != null -> {
                 item {
@@ -340,7 +403,7 @@ private fun SatelliteManagementContent(
                             .sorted(),
                         reminderEnabled = sat.catalogNumber in categoryConfig.reminderFlags,
                         isStatusInherited = isInherited,
-                        nowMillis = if (sat.isCurrentlyVisible) inPassNowMillis else 0L,
+                        nowMillisState = liveNowMillis,
                         statusSegments = satelliteState.segmentStatuses[sat.catalogNumber],
                         onOpenCategoryPicker = { onShowCategoryPicker(sat.catalogNumber) },
                         onToggleReminder = { onToggleReminder(sat.catalogNumber) },
@@ -396,65 +459,47 @@ private fun SatelliteOverviewCard(
                 singleLine = true
             )
 
-            // 描述 + 统计
-            Text(
-                text = stringResource(R.string.satellite_management_desc),
-                fontSize = 14.sp,
-                color = colorScheme.onSurfaceVariantSummary
-            )
+            // B6 整改：删除描述文字（信息与页首标题重复）；
+            // 统计三连与筛选入口合并为一行——统计 inline 化，首屏列表起点上移
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                ManagementStat(
-                    label = stringResource(R.string.satellite_count, totalCount),
-                    value = totalCount.toString(),
-                    modifier = Modifier.weight(1f)
-                )
-                ManagementStat(
-                    label = stringResource(R.string.satellite_categorized_count),
-                    value = categorizedCount.toString(),
-                    modifier = Modifier.weight(1f)
-                )
-                ManagementStat(
-                    label = stringResource(R.string.satellite_category_count),
-                    value = categoryCount.toString(),
-                    modifier = Modifier.weight(1f)
-                )
-            }
-
-            // 筛选 / 分类入口
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.Start,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                // 筛选按钮：始终固定在左侧
+                InlineStat(
+                    label = stringResource(R.string.satellite_count, totalCount),
+                    value = totalCount.toString()
+                )
+                InlineStat(
+                    label = stringResource(R.string.satellite_categorized_count),
+                    value = categorizedCount.toString()
+                )
+                InlineStat(
+                    label = stringResource(R.string.satellite_category_count),
+                    value = categoryCount.toString()
+                )
+                Spacer(Modifier.weight(1f))
                 SatelliteFilterButton(
                     filter = filter,
                     onClick = onShowFilterDialog
                 )
-
-                // 分类入口：紧邻筛选按钮，视觉语言一致
                 SatelliteCategoryButton(
                     active = filter.categoryIds.isNotEmpty(),
                     onClick = onShowCategoryManager
                 )
+            }
 
-                // 计数文字：激活时从按钮右侧淡入，不改变按钮位置
-                androidx.compose.animation.AnimatedVisibility(
-                    modifier = Modifier.weight(1f, fill = false),
-                    visible = filter.isActive && totalCount > 0,
-                    enter = androidx.compose.animation.fadeIn() + androidx.compose.animation.expandHorizontally(),
-                    exit = androidx.compose.animation.fadeOut() + androidx.compose.animation.shrinkHorizontally()
-                ) {
-                    Text(
-                        text = stringResource(R.string.satellite_count_filtered, filteredCount, totalCount),
-                        fontSize = 12.sp,
-                        color = colorScheme.onSurfaceVariantSummary,
-                        modifier = Modifier.padding(start = 12.dp)
-                    )
-                }
+            // 筛选激活计数：保留在操作行下方
+            androidx.compose.animation.AnimatedVisibility(
+                visible = filter.isActive && totalCount > 0,
+                enter = androidx.compose.animation.fadeIn() + androidx.compose.animation.expandVertically(),
+                exit = androidx.compose.animation.fadeOut() + androidx.compose.animation.shrinkVertically()
+            ) {
+                Text(
+                    text = stringResource(R.string.satellite_count_filtered, filteredCount, totalCount),
+                    fontSize = 12.sp,
+                    color = colorScheme.onSurfaceVariantSummary
+                )
             }
 
             // 数据源刷新操作
@@ -495,6 +540,25 @@ private fun SatelliteOverviewCard(
     }
 }
 
+/** B6：行内统计（Primary 档的紧凑变体），供概览卡单行布局使用。 */
+@Composable
+private fun InlineStat(label: String, value: String) {
+    Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.Bottom) {
+        Text(
+            text = value,
+            fontSize = 18.sp,
+            fontWeight = FontWeight.Bold,
+            color = colorScheme.primary
+        )
+        Text(
+            text = label,
+            fontSize = 11.sp,
+            color = colorScheme.onSurfaceVariantSummary,
+            modifier = Modifier.padding(bottom = 2.dp)
+        )
+    }
+}
+
 @Composable
 private fun ActionRow(
     buttonText: String,
@@ -515,6 +579,13 @@ private fun ActionRow(
             enabled = enabled,
             colors = ButtonDefaults.buttonColorsPrimary()
         ) {
+            if (isLoading) {
+                InfiniteProgressIndicator(
+                    modifier = Modifier.size(16.dp),
+                    color = colorScheme.onSurfaceSecondary
+                )
+                Spacer(Modifier.size(6.dp))
+            }
             Text(buttonText)
         }
         Column(modifier = Modifier.weight(1f)) {
@@ -535,19 +606,12 @@ private fun ActionRow(
 
 @Composable
 private fun ManagementStat(label: String, value: String, modifier: Modifier = Modifier) {
-    Column(modifier = modifier) {
-        Text(
-            text = value,
-            fontSize = 22.sp,
-            fontWeight = FontWeight.Bold,
-            color = colorScheme.primary
-        )
-        Text(
-            text = label,
-            fontSize = 12.sp,
-            color = colorScheme.onSurfaceVariantSummary
-        )
-    }
+    StatCell(
+        label = label,
+        value = value,
+        emphasis = StatEmphasis.Primary,
+        modifier = modifier
+    )
 }
 
 // ---- 筛选入口 ----
@@ -559,7 +623,7 @@ private fun SatelliteFilterButton(
 ) {
     Row(
         modifier = Modifier
-            .clip(RoundedCornerShape(10.dp))
+            .clip(RoundedCornerShape(Radii.Control))
             .clickable(onClick = onClick)
             .padding(horizontal = 10.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -601,7 +665,7 @@ private fun SatelliteCategoryButton(
 ) {
     Row(
         modifier = Modifier
-            .clip(RoundedCornerShape(10.dp))
+            .clip(RoundedCornerShape(Radii.Control))
             .clickable(onClick = onClick)
             .padding(horizontal = 10.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -638,7 +702,7 @@ private fun SatelliteManagementItem(
     assignedCategoryNames: List<String>,
     reminderEnabled: Boolean,
     isStatusInherited: Boolean,
-    nowMillis: Long,
+    nowMillisState: State<Long>,
     statusSegments: List<SegmentStatus>?,
     onOpenCategoryPicker: () -> Unit,
     onToggleReminder: () -> Unit,
@@ -647,25 +711,21 @@ private fun SatelliteManagementItem(
     // 分段时间线默认折叠，点击展开按钮展开
     var expanded by rememberSaveable(satellite.catalogNumber) { mutableStateOf(false) }
 
-    // 过境信息（无过境的卫星不显示时间徽章）
+    // 过境信息（无过境的卫星不显示时间徽章）；只在行内订阅每秒时钟
     val pass = satellite.pass
+    val nowMillis by nowMillisState
 
-    val timeInfo = remember(pass?.aosTime, pass?.losTime, pass?.isCurrentlyVisible, nowMillis) {
-        val formatter = satelliteTimeFormatter
-        val zone = ZoneId.systemDefault()
-        when {
-            pass == null -> null
-            pass.isCurrentlyVisible -> {
-                val losTime = pass.losTime.atZone(zone).format(formatter)
-                val now = if (nowMillis > 0) Instant.ofEpochMilli(nowMillis) else Instant.now()
-                val remainingSeconds = Duration.between(now, pass.losTime).seconds
-                SatelliteTimeInfo.InPass(losTime, formatRemainingTime(remainingSeconds))
-            }
-            else -> SatelliteTimeInfo.Upcoming(pass.aosTime.atZone(zone).format(formatter))
-        }
+    val clockState = remember(pass?.aosTime, pass?.losTime, nowMillis) {
+        satellitePassClockState(pass, nowMillis)
     }
 
-    // 强调色：已归入分类用 tertiaryContainer 背景；在境仅加 primary 边框，背景保持 surface
+    // 在境进度：AOS 时 1f，随剩余时间线性减小，LOS 归零
+    val passProgress = remember(pass?.aosTime, pass?.losTime, nowMillis) {
+        satellitePassProgress(pass, nowMillis)
+    }
+    val inPass = clockState is SatellitePassClockState.InPass
+
+    // 强调色：已归入分类用 tertiaryContainer 背景；在境时由背景容器绘制进度填充、水波与渐隐边框
     val hasCategory = assignedCategoryNames.isNotEmpty()
     val cardContainerColor = when {
         hasCategory -> colorScheme.tertiaryContainer
@@ -679,183 +739,226 @@ private fun SatelliteManagementItem(
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .then(
-                if (pass?.isCurrentlyVisible == true) {
-                    Modifier.border(
-                        width = 1.5.dp,
-                        color = colorScheme.primary,
-                        shape = RoundedCornerShape(12.dp)
-                    )
-                } else {
-                    Modifier
-                }
-            )
             .clickable(onClick = onSatelliteClick),
+        // 卡片圆角必须与背景容器/边框一致，否则 Card 按自身更大圆角裁剪会切掉边框四角
+        cornerRadius = Radii.Control,
         colors = CardDefaults.defaultColors(
             color = cardContainerColor.copy(alpha = LocalCardAlpha.current),
             contentColor = cardContentColor
         )
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp)
+        SatellitePassCardContainer(
+            progress = passProgress,
+            active = inPass,
+            accentColor = colorScheme.primary,
+            totalDurationMillis = (pass?.losTime?.toEpochMilli() ?: 0L) - (pass?.aosTime?.toEpochMilli() ?: 0L),
         ) {
-            // 第一行：名 + 仰角 + 分类 + 提醒 + 展开按钮（点击卡片进入详情页）
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(16.dp)
             ) {
-                Column(modifier = Modifier.weight(1f, fill = false)) {
-                    Text(
-                        text = satellite.name,
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = cardContentColor,
-                        maxLines = 1
-                    )
-                    Text(
-                        text = "#%05d".format(Locale.US, satellite.catalogNumber),
-                        fontSize = 11.sp,
-                        color = colorScheme.onSurfaceVariantSummary
-                    )
-                }
+                // 第一行：名 + 仰角 + 分类 + 提醒 + 展开按钮（点击卡片进入详情页）
                 Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    if (pass != null) {
+                    Column(modifier = Modifier.weight(1f, fill = false)) {
                         Text(
-                            text = "${pass.maxElevation.toInt()}°",
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = cardContentColor
+                            text = satellite.name,
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = cardContentColor,
+                            maxLines = 1
+                        )
+                        Text(
+                            text = "#%05d".format(Locale.US, satellite.catalogNumber),
+                            fontSize = 11.sp,
+                            color = colorScheme.onSurfaceVariantSummary
                         )
                     }
-                    IconButton(onClick = onOpenCategoryPicker) {
-                        Icon(
-                            imageVector = Icons.Rounded.Category,
-                            contentDescription = stringResource(R.string.satellite_category_title),
-                            tint = if (hasCategory) colorScheme.onTertiaryContainer else colorScheme.onSurfaceVariantSummary
-                        )
-                    }
-                    // 过境提醒开关：可直接切换，避免「开关只读、无法发现」的问题
-                    IconButton(onClick = onToggleReminder) {
-                        Icon(
-                            imageVector = if (reminderEnabled) {
-                                Icons.Rounded.Notifications
-                            } else {
-                                Icons.Rounded.NotificationsNone
-                            },
-                            contentDescription = stringResource(
-                                if (reminderEnabled) {
-                                    R.string.satellite_reminder_on
-                                } else {
-                                    R.string.satellite_reminder_off
-                                }
-                            ),
-                            tint = if (reminderEnabled) {
-                                colorScheme.primary
-                            } else {
-                                colorScheme.onSurfaceVariantSummary
-                            }
-                        )
-                    }
-                    // 转发器/时间线展开按钮（卡片点击已改为进入详情页）
-                    IconButton(onClick = { expanded = !expanded }) {
-                        Icon(
-                            imageVector = if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
-                            contentDescription = null,
-                            tint = colorScheme.onSurfaceVariantSummary
-                        )
-                    }
-                }
-            }
-
-            Spacer(Modifier.height(8.dp))
-
-            // Chips 流：Source / Status / Mode
-            FlowRow(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                if (effectiveStatus.isNotEmpty()) {
-                    StatusChip(status = effectiveStatus, isStatusInherited = isStatusInherited)
-                }
-                // 已归入的分类：最多显示 3 个，其余用 +N 表示
-                if (assignedCategoryNames.isNotEmpty()) {
-                    assignedCategoryNames.take(3).forEach { name -> CategoryChip(name = name) }
-                    if (assignedCategoryNames.size > 3) {
-                        CategoryChip(name = "+${assignedCategoryNames.size - 3}")
-                    }
-                }
-                val modes = satellite.effectiveModes
-                if (modes.isEmpty()) {
-                    ModeChip(mode = stringResource(R.string.mode_unknown))
-                } else {
-                    // 最多显示 4 个模式 chip，其余用 +N 表示
-                    modes.take(4).forEach { mode -> ModeChip(mode = mode) }
-                    if (modes.size > 4) {
-                        ModeChip(mode = "+${modes.size - 4}")
-                    }
-                }
-                // 转发器数量徽章（多收发器提示）
-                if (satellite.radios.isNotEmpty()) {
-                    TransceiverCountChip(
-                        active = satellite.radios.count { it.isActive },
-                        total = satellite.radios.size
-                    )
-                }
-            }
-
-            // 展开区：转发器列表 + BJT 分段状态时间线
-            if (expanded) {
-                if (satellite.radios.isNotEmpty()) {
-                    Spacer(Modifier.height(10.dp))
-                    TransceiverList(satellite.radios)
-                }
-                if (statusSegments != null) {
-                    Spacer(Modifier.height(10.dp))
-                    SatelliteStatusSegments(statusSegments)
-                }
-            }
-
-            Spacer(Modifier.height(10.dp))
-
-            // 时间徽章 + 在境进度条（无过境的卫星显示占位）
-            when (timeInfo) {
-                is SatelliteTimeInfo.InPass -> {
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween
+                        verticalAlignment = Alignment.CenterVertically,
+                        // C2 整改：4dp→8dp，密集行内三个 IconButton 各自带 48dp 命中区，
+                        // 4dp 间距下实际可点边界相互侵入，8dp 消除误触
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        TimeBadge(
-                            label = stringResource(R.string.los_time),
-                            value = timeInfo.losTime,
-                            isActive = true
-                        )
-                        TimeBadge(
-                            label = stringResource(R.string.time_remaining),
-                            value = timeInfo.remainingText,
-                            isActive = true
+                        if (pass != null) {
+                            // A6 整改：仰角从裸文本改为 chip 徽章（与分类/模式徽章同语言），标明是数据
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(Radii.Control))
+                                    .background(colorScheme.primaryContainer)
+                                    .padding(horizontal = 8.dp, vertical = 4.dp)
+                            ) {
+                                Text(
+                                    text = "仰角 ${pass.maxElevation.toInt()}°",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = colorScheme.onPrimaryContainer
+                                )
+                            }
+                        }
+                        IconButton(onClick = onOpenCategoryPicker) {
+                            Icon(
+                                imageVector = Icons.Rounded.Category,
+                                contentDescription = stringResource(R.string.satellite_category_title),
+                                tint = if (hasCategory) colorScheme.onTertiaryContainer else colorScheme.onSurfaceVariantSummary
+                            )
+                        }
+                        // 过境提醒开关：可直接切换，避免「开关只读、无法发现」的问题
+                        IconButton(onClick = onToggleReminder) {
+                            Icon(
+                                imageVector = if (reminderEnabled) {
+                                    Icons.Rounded.Notifications
+                                } else {
+                                    Icons.Rounded.NotificationsNone
+                                },
+                                contentDescription = stringResource(
+                                    if (reminderEnabled) {
+                                        R.string.satellite_reminder_on
+                                    } else {
+                                        R.string.satellite_reminder_off
+                                    }
+                                ),
+                                tint = if (reminderEnabled) {
+                                    colorScheme.primary
+                                } else {
+                                    colorScheme.onSurfaceVariantSummary
+                                }
+                            )
+                        }
+                        // 转发器/时间线展开按钮（卡片点击已改为进入详情页）
+                        IconButton(onClick = { expanded = !expanded }) {
+                            // 箭头随展开状态平滑旋转 180°，不再在上下两个图标之间瞬切
+                            val chevronRotation by animateFloatAsState(
+                                targetValue = if (expanded) 180f else 0f,
+                                animationSpec = tween(220),
+                                label = "satelliteExpandChevron",
+                            )
+                            Icon(
+                                imageVector = Icons.Rounded.ExpandMore,
+                                contentDescription = null,
+                                tint = colorScheme.onSurfaceVariantSummary,
+                                modifier = Modifier.rotate(chevronRotation)
+                            )
+                        }
+                    }
+                }
+
+                Spacer(Modifier.height(8.dp))
+
+                // Chips 流：Source / Status / Mode
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    if (effectiveStatus.isNotEmpty()) {
+                        StatusChip(status = effectiveStatus, isStatusInherited = isStatusInherited)
+                    }
+                    // 已归入的分类：最多显示 3 个，其余用 +N 表示
+                    if (assignedCategoryNames.isNotEmpty()) {
+                        assignedCategoryNames.take(3).forEach { name -> CategoryChip(name = name) }
+                        if (assignedCategoryNames.size > 3) {
+                            CategoryChip(name = "+${assignedCategoryNames.size - 3}")
+                        }
+                    }
+                    val modes = satellite.effectiveModes
+                    if (modes.isEmpty()) {
+                        ModeChip(mode = stringResource(R.string.mode_unknown))
+                    } else {
+                        // 最多显示 4 个模式 chip，其余用 +N 表示
+                        modes.take(4).forEach { mode -> ModeChip(mode = mode) }
+                        if (modes.size > 4) {
+                            ModeChip(mode = "+${modes.size - 4}")
+                        }
+                    }
+                    // 转发器数量徽章（多收发器提示）
+                    if (satellite.radios.isNotEmpty()) {
+                        TransceiverCountChip(
+                            active = satellite.radios.count { it.isActive },
+                            total = satellite.radios.size
                         )
                     }
                 }
-                is SatelliteTimeInfo.Upcoming -> {
-                    TimeBadge(
-                        label = stringResource(R.string.aos_time),
-                        value = timeInfo.aosTime,
-                        isActive = false
-                    )
+
+                // 展开区：转发器列表 + BJT 分段状态时间线
+                // 只做高度伸缩，内容全程不透明，避免展开时内容被淡出看不见
+                AnimatedVisibility(
+                    visible = expanded,
+                    // 只做高度伸缩，不做透明度淡入淡出：内容全程可见
+                    enter = expandVertically(animationSpec = tween(220), clip = true),
+                    exit = shrinkVertically(animationSpec = tween(180), clip = true),
+                ) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        if (satellite.radios.isNotEmpty()) {
+                            Spacer(Modifier.height(10.dp))
+                            TransceiverList(satellite.radios)
+                        }
+                        if (statusSegments != null) {
+                            Spacer(Modifier.height(10.dp))
+                            SatelliteStatusSegments(statusSegments)
+                        }
+                    }
                 }
-                null -> {
-                    TimeBadge(
-                        label = stringResource(R.string.no_pass_window),
-                        value = stringResource(R.string.no_pass_hint),
-                        isActive = false
-                    )
+
+                Spacer(Modifier.height(10.dp))
+
+                // 时间徽章 + 实时倒计时（无过境的卫星显示占位）
+                when (clockState) {
+                    is SatellitePassClockState.InPass -> {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            TimeBadge(
+                                label = stringResource(R.string.los_time),
+                                value = clockState.losText,
+                                isActive = true
+                            )
+                            TimeBadge(
+                                label = stringResource(R.string.time_remaining),
+                                value = clockState.remainingText,
+                                isActive = true
+                            )
+                        }
+                    }
+                    is SatellitePassClockState.Upcoming -> {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            TimeBadge(
+                                label = stringResource(R.string.aos_time),
+                                value = clockState.aosText,
+                                isActive = false
+                            )
+                            TimeBadge(
+                                label = stringResource(R.string.time_remaining),
+                                value = clockState.remainingText,
+                                isActive = false
+                            )
+                        }
+                    }
+                    SatellitePassClockState.Ended -> {
+                        Text(
+                            text = stringResource(R.string.pass_ended_updating),
+                            fontSize = 11.sp,
+                            color = colorScheme.onSurfaceVariantSummary.copy(alpha = 0.55f),
+                            modifier = Modifier.padding(vertical = 6.dp)
+                        )
+                    }
+                    SatellitePassClockState.None -> {
+                        // E5 整改：无过境占位降饱和度（避免与真实时间徽章等重导致扫读误判）
+                        Text(
+                            text = stringResource(R.string.no_pass_hint),
+                            fontSize = 11.sp,
+                            color = colorScheme.onSurfaceVariantSummary.copy(alpha = 0.55f),
+                            modifier = Modifier.padding(vertical = 6.dp)
+                        )
+                    }
                 }
             }
         }
@@ -883,7 +986,7 @@ private fun TransceiverList(radios: List<RadioInfo>) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
+            .clip(RoundedCornerShape(Radii.Control))
             .background(colorScheme.surfaceVariant.copy(alpha = 0.4f))
             .padding(horizontal = 12.dp, vertical = 4.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp)
@@ -919,14 +1022,14 @@ private fun TransceiverRow(radio: RadioInfo) {
             )
             RadioStatusBadge(radio)
         }
-        // 频率 + 模式行
+        // 频率 + 模式行（E4 整改：统一为带单位格式，与详情页一致）
         val freqText = buildString {
             if (radio.downlinkHz != null) {
-                append("RX ${formatMHz(radio.downlinkHz)}")
+                append("RX ${formatMHz(radio.downlinkHz)} MHz")
             }
             if (radio.uplinkHz != null) {
                 if (isNotEmpty()) append("  ")
-                append("TX ${formatMHz(radio.uplinkHz)}")
+                append("TX ${formatMHz(radio.uplinkHz)} MHz")
             }
             if (isNotEmpty() && radio.displayMode.isNotBlank()) append("  ")
             if (radio.displayMode.isNotBlank()) append(radio.displayMode)
@@ -970,22 +1073,6 @@ private fun RadioStatusBadge(radio: RadioInfo) {
 /** 频率（Hz）→ 可读文本（MHz，3 位小数） */
 private fun formatMHz(hz: Long): String = "%.3f".format(Locale.US, hz / 1_000_000.0)
 
-// ---- 时间相关辅助 ----
-
-private val satelliteTimeFormatter = DateTimeFormatter.ofPattern("MM-dd HH:mm")
-
-private sealed class SatelliteTimeInfo {
-    data class InPass(val losTime: String, val remainingText: String) : SatelliteTimeInfo()
-    data class Upcoming(val aosTime: String) : SatelliteTimeInfo()
-}
-
-private fun formatRemainingTime(seconds: Long): String {
-    if (seconds <= 0) return "0秒"
-    val minutes = seconds / 60
-    val remainingSeconds = seconds % 60
-    return if (minutes > 0) "${minutes}分${remainingSeconds}秒" else "${remainingSeconds}秒"
-}
-
 @Composable
 private fun TimeBadge(label: String, value: String, isActive: Boolean) {
     val containerColor = if (isActive) {
@@ -997,16 +1084,17 @@ private fun TimeBadge(label: String, value: String, isActive: Boolean) {
 
     Row(
         modifier = Modifier
-            .clip(RoundedCornerShape(10.dp))
+            .clip(RoundedCornerShape(Radii.Control))
             .background(containerColor)
             .padding(horizontal = 10.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp)
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
+        // E5 整改：label/value 分两个 Text 排（中英混排基线对齐），label 加淡分隔
         Text(
-            text = "$label：",
+            text = label,
             fontSize = 11.sp,
-            color = contentColor
+            color = contentColor.copy(alpha = 0.75f)
         )
         Text(
             text = value,
@@ -1029,10 +1117,11 @@ private fun StatusChip(status: String, isStatusInherited: Boolean = false) {
         else -> status
     }
     val displayText = if (isStatusInherited) "$baseText *" else baseText
+    val errorStatus = SafeColors.statusColors(SafeColors.StatusTone.ERROR)
     val (bgColor, contentColor) = when (status) {
         "Heard" -> colorScheme.primaryContainer to colorScheme.onPrimaryContainer
         "Telemetry Only" -> colorScheme.secondaryContainer to colorScheme.onSecondaryContainer
-        "Not Heard" -> SafeColors.errorContainer to SafeColors.errorIcon
+        "Not Heard" -> errorStatus.container to errorStatus.onContainer
         "Crew Active" -> colorScheme.tertiaryContainer to colorScheme.onTertiaryContainer
         else -> colorScheme.surfaceVariant to colorScheme.onSurfaceVariantSummary
     }
@@ -1043,11 +1132,12 @@ private fun StatusChip(status: String, isStatusInherited: Boolean = false) {
 
 @Composable
 private fun ModeChip(mode: String) {
+    val errorStatus = SafeColors.statusColors(SafeColors.StatusTone.ERROR)
     val (bgColor, contentColor) = when (mode.uppercase()) {
         "FM" -> colorScheme.primaryContainer to colorScheme.onPrimaryContainer
         "SSTV" -> colorScheme.secondaryContainer to colorScheme.onSecondaryContainer
         "DSTAR" -> colorScheme.tertiaryContainer to colorScheme.onTertiaryContainer
-        "CW" -> SafeColors.errorContainer to SafeColors.errorIcon
+        "CW" -> errorStatus.container to errorStatus.onContainer
         else -> colorScheme.surfaceVariant to colorScheme.onSurfaceVariantSummary
     }
     Chip(text = mode, bgColor = bgColor, contentColor = contentColor)
@@ -1068,13 +1158,14 @@ private fun CategoryChip(name: String) {
 private fun Chip(text: String, bgColor: Color, contentColor: Color) {
     Box(
         modifier = Modifier
-            .clip(RoundedCornerShape(8.dp))
+            .clip(RoundedCornerShape(Radii.Control))
+            // E1 整改：内边距 8×3dp→8×5dp、字号 11sp→12sp，提升可读性
             .background(bgColor)
-            .padding(horizontal = 8.dp, vertical = 3.dp)
+            .padding(horizontal = 8.dp, vertical = 5.dp)
     ) {
         Text(
             text = text,
-            fontSize = 11.sp,
+            fontSize = 12.sp,
             color = contentColor,
             fontWeight = FontWeight.Medium
         )
@@ -1121,17 +1212,18 @@ private fun SegmentCell(segment: SegmentStatus, modifier: Modifier = Modifier) {
         null -> stringResource(R.string.status_no_data)
         else -> segment.status
     }
+    val errorStatus = SafeColors.statusColors(SafeColors.StatusTone.ERROR)
     val bgColor = when (segment.status) {
         "Heard" -> colorScheme.primaryContainer
         "Telemetry Only" -> colorScheme.secondaryContainer
-        "Not Heard" -> SafeColors.errorContainer
+        "Not Heard" -> errorStatus.container
         "Crew Active" -> colorScheme.tertiaryContainer
         else -> colorScheme.surfaceVariant
     }
     val contentColor = when (segment.status) {
         "Heard" -> colorScheme.onPrimaryContainer
         "Telemetry Only" -> colorScheme.onSecondaryContainer
-        "Not Heard" -> SafeColors.errorIcon
+        "Not Heard" -> errorStatus.onContainer
         "Crew Active" -> colorScheme.onTertiaryContainer
         else -> colorScheme.onSurfaceVariantSummary
     }
@@ -1141,7 +1233,7 @@ private fun SegmentCell(segment: SegmentStatus, modifier: Modifier = Modifier) {
     }
     Column(
         modifier = modifier
-            .clip(RoundedCornerShape(8.dp))
+            .clip(RoundedCornerShape(Radii.Control))
             .background(bgColor)
             .padding(horizontal = 6.dp, vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally

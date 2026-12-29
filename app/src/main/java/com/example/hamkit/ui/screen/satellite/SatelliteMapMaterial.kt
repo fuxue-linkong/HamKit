@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.Card
@@ -39,6 +40,8 @@ import androidx.lifecycle.compose.dropUnlessResumed
 import com.example.hamkit.R
 import com.example.hamkit.data.satellite.SatelliteLiveInfo
 import com.example.hamkit.ui.LocalMainViewModel
+import com.example.hamkit.ui.component.StatCell
+import com.example.hamkit.ui.component.StatEmphasis
 
 /**
  * 卫星轨道地图页（Material3 风格）。
@@ -48,6 +51,7 @@ import com.example.hamkit.ui.LocalMainViewModel
 @Composable
 fun SatelliteMapMaterial(catalogNumber: Int, onBack: () -> Unit = {}) {
     val mainViewModel = LocalMainViewModel.current
+    rememberSatellitePassLiveUpdates()
     val session = rememberSatelliteLiveSession(catalogNumber)
     val tracker = rememberSatelliteLiveTracker(catalogNumber)
     val liveInfo by if (tracker != null) {
@@ -111,11 +115,12 @@ fun SatelliteMapMaterial(catalogNumber: Int, onBack: () -> Unit = {}) {
                     .weight(1f)
             )
 
-            // 底部实时信息面板
+            // 底部实时信息面板（B5 整改：顶部 16dp 圆角，倒计时提为第一行，与 Miuix 版一致）
             Card(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 12.dp, vertical = 8.dp),
+                shape = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp, bottomStart = 12.dp, bottomEnd = 12.dp),
                 colors = CardDefaults.cardColors(
                     containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f)
                 )
@@ -126,6 +131,13 @@ fun SatelliteMapMaterial(catalogNumber: Int, onBack: () -> Unit = {}) {
                         .padding(horizontal = 16.dp, vertical = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
+                    // B5 整改：倒计时（关键信息）提为第一行主视觉
+                    Text(
+                        text = formatPassCountdown(session.aosTime, session.losTime, nowMillis),
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween
@@ -147,11 +159,6 @@ fun SatelliteMapMaterial(catalogNumber: Int, onBack: () -> Unit = {}) {
                             value = liveInfo?.altitudeKm?.let { "%.0f km".format(it) } ?: "--"
                         )
                     }
-                    Text(
-                        text = formatPassCountdown(session.aosTime, session.losTime, nowMillis),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
                 }
             }
         }
@@ -160,17 +167,10 @@ fun SatelliteMapMaterial(catalogNumber: Int, onBack: () -> Unit = {}) {
 
 @Composable
 private fun MapInfoTextMaterial(label: String, value: String) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(
-            text = value,
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.onSurface
-        )
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-    }
+    StatCell(
+        label = label,
+        value = value,
+        emphasis = StatEmphasis.Inline,
+        alignment = Alignment.CenterHorizontally
+    )
 }

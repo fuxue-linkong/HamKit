@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
@@ -21,6 +22,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.Card
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -48,6 +50,7 @@ import com.example.hamkit.ui.navigation3.LocalNavigator
 import top.yukonga.miuix.kmp.basic.Card as MiuixCard
 import top.yukonga.miuix.kmp.basic.Icon as MiuixIcon
 import top.yukonga.miuix.kmp.basic.IconButton as MiuixIconButton
+import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Scaffold as MiuixScaffold
 import top.yukonga.miuix.kmp.basic.Text as MiuixText
@@ -162,10 +165,19 @@ private fun LocationCardMiuix(
             }
             Spacer(Modifier.height(8.dp))
             when {
-                loc.isLoading && result == null -> MiuixText(
-                    text = stringResource(R.string.locating),
-                    color = colorScheme.onSurfaceVariantSummary
-                )
+                loc.isLoading && result == null -> Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    InfiniteProgressIndicator(
+                        modifier = Modifier.size(16.dp),
+                        color = colorScheme.onSurfaceVariantSummary
+                    )
+                    MiuixText(
+                        text = stringResource(R.string.locating),
+                        color = colorScheme.onSurfaceVariantSummary
+                    )
+                }
                 loc.error != null && result == null -> MiuixText(
                     text = stringResource(R.string.location_failed),
                     color = colorScheme.onError
@@ -267,10 +279,20 @@ private fun LocationCardMaterial(
             }
             Spacer(Modifier.height(8.dp))
             when {
-                loc.isLoading && result == null -> Text(
-                    text = stringResource(R.string.locating),
-                    style = MaterialTheme.typography.bodyMedium
-                )
+                loc.isLoading && result == null -> Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(16.dp),
+                        strokeWidth = 2.dp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text(
+                        text = stringResource(R.string.locating),
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                }
                 loc.error != null && result == null -> Text(
                     text = stringResource(R.string.location_failed),
                     color = MaterialTheme.colorScheme.error

@@ -2,6 +2,7 @@ package com.example.hamkit.ui.screen.satellite
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -13,6 +14,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -43,6 +45,9 @@ import androidx.lifecycle.compose.dropUnlessResumed
 import com.example.hamkit.R
 import com.example.hamkit.data.satellite.SatelliteLiveInfo
 import com.example.hamkit.ui.LocalMainViewModel
+import com.example.hamkit.ui.component.StatCell
+import com.example.hamkit.ui.component.StatEmphasis
+import com.example.hamkit.ui.theme.SafeColors
 
 /**
  * 卫星雷达图页（Material3 风格）。
@@ -52,6 +57,7 @@ import com.example.hamkit.ui.LocalMainViewModel
 @Composable
 fun SatelliteRadarMaterial(catalogNumber: Int, onBack: () -> Unit = {}) {
     val mainViewModel = LocalMainViewModel.current
+    rememberSatellitePassLiveUpdates()
     val locationState by mainViewModel.locationState
     val session = rememberSatelliteLiveSession(catalogNumber)
     val tracker = rememberSatelliteLiveTracker(catalogNumber)
@@ -105,7 +111,10 @@ fun SatelliteRadarMaterial(catalogNumber: Int, onBack: () -> Unit = {}) {
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                // B4 整改：限宽 460dp 与雷达图/数据卡同轴（与 Miuix 版一致）
+                modifier = Modifier
+                    .widthIn(max = 460.dp)
+                    .fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Text(
@@ -118,7 +127,11 @@ fun SatelliteRadarMaterial(catalogNumber: Int, onBack: () -> Unit = {}) {
                 Text(
                     text = if (eclipsed) "● 蚀中" else "● 日照中",
                     style = MaterialTheme.typography.bodySmall,
-                    color = if (eclipsed) Color(0xFFF44336) else Color(0xFF4CAF50)
+                    color = if (eclipsed) {
+                        SafeColors.statusColors(SafeColors.StatusTone.ERROR).foreground
+                    } else {
+                        SafeColors.statusColors(SafeColors.StatusTone.SUCCESS).foreground
+                    }
                 )
             }
 
@@ -135,27 +148,37 @@ fun SatelliteRadarMaterial(catalogNumber: Int, onBack: () -> Unit = {}) {
                 return@Column
             }
 
-            RadarView(
-                azimuthDeg = liveInfo?.azimuthDeg,
-                elevationDeg = liveInfo?.elevationDeg,
-                isEclipsed = liveInfo?.isEclipsed ?: false,
-                trackPositions = trackHistory.ifEmpty { null },
-                sunAzimuthDeg = liveInfo?.sunAzimuthDeg,
-                sunElevationDeg = liveInfo?.sunElevationDeg,
-                moonAzimuthDeg = liveInfo?.moonAzimuthDeg,
-                moonElevationDeg = liveInfo?.moonElevationDeg,
-                phoneAzimuthDeg = phoneAzimuth,
-                shouldShowSweep = true,
-                shouldUseCompass = phoneAzimuth != null,
+            // 横屏高度不足时按剩余高度缩小雷达图，避免整图被裁掉
+            Box(
                 modifier = Modifier
-                    .fillMaxWidth()
+                    .weight(1f, fill = false)
                     .widthIn(max = 460.dp)
-            )
+                    .fillMaxWidth(),
+                contentAlignment = Alignment.Center
+            ) {
+                BoxWithConstraints(contentAlignment = Alignment.Center) {
+                    val side = minOf(maxWidth, maxHeight)
+                    RadarView(
+                        azimuthDeg = liveInfo?.azimuthDeg,
+                        elevationDeg = liveInfo?.elevationDeg,
+                        isEclipsed = liveInfo?.isEclipsed ?: false,
+                        trackPositions = trackHistory.ifEmpty { null },
+                        sunAzimuthDeg = liveInfo?.sunAzimuthDeg,
+                        sunElevationDeg = liveInfo?.sunElevationDeg,
+                        moonAzimuthDeg = liveInfo?.moonAzimuthDeg,
+                        moonElevationDeg = liveInfo?.moonElevationDeg,
+                        phoneAzimuthDeg = phoneAzimuth,
+                        shouldShowSweep = true,
+                        shouldUseCompass = phoneAzimuth != null,
+                        modifier = Modifier.size(side)
+                    )
+                }
+            }
 
             Card(
                 modifier = Modifier
-                    .fillMaxWidth()
                     .widthIn(max = 460.dp)
+                    .fillMaxWidth()
                     .padding(top = 12.dp),
                 colors = CardDefaults.cardColors(
                     containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.6f)
@@ -179,19 +202,12 @@ fun SatelliteRadarMaterial(catalogNumber: Int, onBack: () -> Unit = {}) {
 
 @Composable
 private fun RadarStatMaterial(label: String, value: String) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(
-            text = value,
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.onSurface
-        )
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-    }
+    StatCell(
+        label = label,
+        value = value,
+        emphasis = StatEmphasis.Inline,
+        alignment = Alignment.CenterHorizontally
+    )
 }
 
 @Composable

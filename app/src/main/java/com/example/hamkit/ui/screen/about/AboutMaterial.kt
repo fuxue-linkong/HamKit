@@ -13,8 +13,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -32,15 +30,12 @@ import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil.compose.AsyncImage
 import com.example.hamkit.R
 import com.example.hamkit.ui.component.material.SegmentedColumn
 import com.example.hamkit.ui.component.material.SegmentedListItem
@@ -56,13 +51,11 @@ private fun ContributorRow(contributor: ContributorInfo) {
             .padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        AsyncImage(
-            model = "https://github.com/${contributor.githubId}.png",
-            contentDescription = contributor.name,
-            contentScale = ContentScale.Crop,
-            modifier = Modifier
-                .size(36.dp)
-                .clip(CircleShape),
+        ContributorAvatar(
+            githubId = contributor.githubId,
+            name = contributor.name,
+            fallbackBackground = MaterialTheme.colorScheme.surfaceContainerHigh,
+            fallbackTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Text(
             modifier = Modifier.padding(start = 12.dp),
@@ -226,7 +219,7 @@ fun AboutScreenMaterial(
                                 modifier = Modifier.padding(top = 6.dp),
                                 text = state.disclaimer,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                fontSize = 13.sp,
+                                fontSize = 14.sp,
                             )
                         }
                     }

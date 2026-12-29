@@ -23,6 +23,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Alarm
+import androidx.compose.material.icons.filled.BatteryFull
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.LocationOn
@@ -105,6 +106,10 @@ fun PermissionScreen() {
         onExactAlarm = {
             settingsLauncher.launch(manager.exactAlarmSettingsIntent())
         },
+        onBattery = {
+            // 系统确认框不可用时退回电池优化列表
+            settingsLauncher.launch(manager.batteryOptimizationSettingsIntent())
+        },
         onMicrophone = {
             permissionLauncher.launch(manager.microphoneRuntimePermission())
         },
@@ -121,6 +126,7 @@ private data class PermissionActions(
     val onLocation: () -> Unit,
     val onNotification: () -> Unit,
     val onExactAlarm: () -> Unit,
+    val onBattery: () -> Unit,
     val onMicrophone: () -> Unit,
 )
 
@@ -218,6 +224,13 @@ private fun PermissionScreenMiuix(
                         required = false,
                         Icons.Default.Alarm,
                         actions.onExactAlarm,
+                    )
+                    PermissionRowMiuix(
+                        stringResource(R.string.permission_battery),
+                        state.batteryUnrestricted,
+                        required = false,
+                        Icons.Default.BatteryFull,
+                        actions.onBattery,
                     )
                     PermissionRowMiuix(
                         stringResource(R.string.permission_microphone),
@@ -362,6 +375,13 @@ private fun PermissionScreenMaterial(
                             required = false,
                             Icons.Default.Alarm,
                             actions.onExactAlarm,
+                        )
+                        PermissionRowMaterial(
+                            stringResource(R.string.permission_battery),
+                            state.batteryUnrestricted,
+                            required = false,
+                            Icons.Default.BatteryFull,
+                            actions.onBattery,
                         )
                         PermissionRowMaterial(
                             stringResource(R.string.permission_microphone),

@@ -4,8 +4,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Surface
-import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -17,6 +17,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.example.hamkit.ui.component.markdown.MarkdownContent
+import com.example.hamkit.ui.theme.Radii
 
 @Composable
 fun LoadingDialogMaterial(showDialog: MutableState<Boolean>) {
@@ -26,12 +27,12 @@ fun LoadingDialogMaterial(showDialog: MutableState<Boolean>) {
             properties = DialogProperties(dismissOnClickOutside = false, dismissOnBackPress = false)
         ) {
             Surface(
-                modifier = Modifier.size(100.dp), shape = RoundedCornerShape(8.dp)
+                modifier = Modifier.size(100.dp), shape = RoundedCornerShape(Radii.Control)
             ) {
                 Box(
                     contentAlignment = Alignment.Center,
                 ) {
-                    InfiniteProgressIndicator()
+                    CircularProgressIndicator()
                 }
             }
         }

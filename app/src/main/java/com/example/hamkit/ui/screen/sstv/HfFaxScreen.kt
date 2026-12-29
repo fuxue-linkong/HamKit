@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.add
@@ -45,6 +46,7 @@ import com.example.hamkit.ui.appViewModel
 import com.example.hamkit.ui.viewmodel.HfFaxViewModel
 import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
+import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
@@ -55,6 +57,7 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
+import com.example.hamkit.ui.theme.Radii
 
 /**
  * HF Fax（WEFAX）天气传真接收界面。
@@ -169,7 +172,7 @@ fun HfFaxScreenMiuix(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(IMAGE_VIEWPORT_HEIGHT)
-                            .clip(RoundedCornerShape(8.dp))
+                            .clip(RoundedCornerShape(Radii.Control))
                             .background(Color.Black),
                     ) {
                         val bitmap = uiState.bitmap
@@ -279,6 +282,13 @@ fun HfFaxScreenMiuix(
                     ButtonDefaults.buttonColorsPrimary()
                 },
             ) {
+                if (uiState.importing) {
+                    InfiniteProgressIndicator(
+                        modifier = Modifier.size(16.dp),
+                        color = colorScheme.onSurfaceSecondary
+                    )
+                    Spacer(Modifier.size(6.dp))
+                }
                 Text(if (uiState.importing) "正在解码录音…" else "从录音解码（WAV / FLAC / MP3）")
             }
 

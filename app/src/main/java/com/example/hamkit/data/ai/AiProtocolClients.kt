@@ -78,12 +78,26 @@ private fun parseJsonObjects(data: String): List<JSONObject> {
 
 private fun JSONObject.asBody() = toString().toRequestBody(JSON_MEDIA_TYPE)
 
+/**
+ * 请求的输出上限：取用户配置，但保证不小于推理预算，避免思考内容挤占正文。
+ * Anthropic 上层会再钳到 64000。
+ */
+internal fun requestMaxTokens(cfg: AiConfig, effort: AiReasoningEffort): Int {
+    val base = cfg.maxOutputTokens.coerceIn(64, 65_536)
+    val budgetFloor = if (effort == AiReasoningEffort.OFF) 0 else effort.budgetTokens + 1024
+    return maxOf(base, budgetFloor).coerceAtMost(65_536)
+}
+
 /** 流式请求的通用执行骨架：鉴权头由各实现自行加到 [Request.Builder] 上。 */
 private fun streamRequest(
     builder: Request.Builder,
     parser: StreamParser,
+    allowSelfSigned: Boolean = false,
 ): Flow<AiEvent> = flow {
-    val call = AiHttp.streaming.newCall(builder.build())
+    val request = builder.build()
+    // trustAll 客户端仅限私有地址：把请求 URL 交给 AiHttp 做强制校验
+    // （OkHttp 5 的 Request.url 已是 HttpUrl，无需再解析）
+    val call = AiHttp.streaming(allowSelfSigned, request.url).newCall(request)
     try {
         val response = call.execute()
         response.use { resp ->
@@ -114,11 +128,14 @@ private fun streamRequest(
 
 private suspend fun probeRequest(
     build: () -> Request,
+    allowSelfSigned: Boolean = false,
     block: (okhttp3.Response) -> AiProbeResult,
 ): AiProbeResult = withContext(Dispatchers.IO) {
     val started = System.currentTimeMillis()
     val call = try {
-        AiHttp.blocking.newCall(build())
+        val request = build()
+        // trustAll 客户端仅限私有地址：把请求 URL 交给 AiHttp 做强制校验
+        AiHttp.blocking(allowSelfSigned, request.url).newCall(request)
     } catch (t: Throwable) {
         return@withContext AiProbeResult(false, 0, AiError.fromThrowable(t))
     }
@@ -213,7 +230,7 @@ object OpenAiChatClient : AiProtocolClient {
             .header("Authorization", "Bearer ${apiKey.trim()}")
             .header("Accept", "text/event-stream")
             .post(buildBody(cfg, request))
-        return streamRequest(builder, OpenAiStreamParser())
+        return streamRequest(builder, OpenAiStreamParser(), cfg.allowSelfSigned)
     }
 
     private fun buildBody(cfg: AiConfig, request: AiRequest): okhttp3.RequestBody {
@@ -301,7 +318,7 @@ object OpenAiChatClient : AiProtocolClient {
             put("model", cfg.model)
             put("messages", messages)
             put("temperature", cfg.temperature.toDouble())
-            put("max_tokens", cfg.maxOutputTokens)
+            put("max_tokens", requestMaxTokens(cfg, request.reasoningEffort))
             put("stream", true)
             put("stream_options", JSONObject().put("include_usage", true))
             if (request.tools.isNotEmpty()) {
@@ -322,12 +339,20 @@ object OpenAiChatClient : AiProtocolClient {
                 })
                 put("tool_choice", "auto")
             }
+            if (request.reasoningEffort != AiReasoningEffort.OFF) {
+                if (cfg.preset == AiPreset.DEEPSEEK) {
+                    put("thinking", JSONObject().put("type", "enabled"))
+                } else {
+                    put("reasoning_effort", request.reasoningEffort.apiValue)
+                }
+            }
         }.asBody()
     }
 
     override suspend fun probe(config: AiConfig, apiKey: String): AiProbeResult {
         val cfg = config.normalized()
         return probeRequest(
+            allowSelfSigned = cfg.allowSelfSigned,
             build = {
                 Request.Builder()
                     .url(cfg.endpoint())
@@ -394,7 +419,9 @@ object OpenAiChatClient : AiProtocolClient {
                 )
                 .build()
             try {
-                AiHttp.blocking.newCall(request).execute().use { resp ->
+                // probeTools 沿用 cfg 的自签设置；URL 同样交 AiHttp 强制私网校验
+                AiHttp.blocking(cfg.allowSelfSigned, request.url)
+                    .newCall(request).execute().use { resp ->
                     when {
                         resp.isSuccessful -> true
                         resp.code == 400 || resp.code == 422 -> false
@@ -546,7 +573,7 @@ object AnthropicClient : AiProtocolClient {
             .header("anthropic-version", "2023-06-01")
             .header("Accept", "text/event-stream")
             .post(buildBody(cfg, request))
-        return streamRequest(builder, AnthropicStreamParser())
+        return streamRequest(builder, AnthropicStreamParser(), cfg.allowSelfSigned)
     }
 
     private fun buildBody(cfg: AiConfig, request: AiRequest): okhttp3.RequestBody {
@@ -620,7 +647,20 @@ object AnthropicClient : AiProtocolClient {
         }
         return JSONObject().apply {
             put("model", cfg.model)
-            put("max_tokens", cfg.maxOutputTokens)
+            // budget_tokens 必须小于 max_tokens，开启思考时抬高请求内的上限
+            put(
+                "max_tokens",
+                requestMaxTokens(cfg, request.reasoningEffort).coerceAtMost(64_000),
+            )
+            if (request.reasoningEffort != AiReasoningEffort.OFF) {
+                put(
+                    "thinking",
+                    JSONObject().apply {
+                        put("type", "enabled")
+                        put("budget_tokens", request.reasoningEffort.budgetTokens)
+                    },
+                )
+            }
             if (request.system.isNotBlank()) put("system", request.system)
             put("messages", messages)
             put("temperature", cfg.temperature.coerceIn(0f, 1f).toDouble())
@@ -642,6 +682,7 @@ object AnthropicClient : AiProtocolClient {
     override suspend fun probe(config: AiConfig, apiKey: String): AiProbeResult {
         val cfg = config.normalized()
         return probeRequest(
+            allowSelfSigned = cfg.allowSelfSigned,
             build = {
                 Request.Builder()
                     .url(cfg.endpoint())
@@ -747,7 +788,7 @@ object GeminiClient : AiProtocolClient {
             .header("x-goog-api-key", apiKey.trim())
             .header("Accept", "text/event-stream")
             .post(buildBody(cfg, request))
-        return streamRequest(builder, GeminiStreamParser())
+        return streamRequest(builder, GeminiStreamParser(), cfg.allowSelfSigned)
     }
 
     private fun buildBody(cfg: AiConfig, request: AiRequest): okhttp3.RequestBody {
@@ -836,7 +877,16 @@ object GeminiClient : AiProtocolClient {
                 "generationConfig",
                 JSONObject().apply {
                     put("temperature", cfg.temperature.toDouble())
-                    put("maxOutputTokens", cfg.maxOutputTokens)
+                    put("maxOutputTokens", requestMaxTokens(cfg, request.reasoningEffort))
+                    if (request.reasoningEffort != AiReasoningEffort.OFF) {
+                        put(
+                            "thinkingConfig",
+                            JSONObject().apply {
+                                put("thinkingBudget", request.reasoningEffort.geminiBudget)
+                                put("includeThoughts", true)
+                            },
+                        )
+                    }
                 },
             )
             if (request.tools.isNotEmpty()) {
@@ -859,6 +909,7 @@ object GeminiClient : AiProtocolClient {
     override suspend fun probe(config: AiConfig, apiKey: String): AiProbeResult {
         val cfg = config.normalized()
         return probeRequest(
+            allowSelfSigned = cfg.allowSelfSigned,
             build = {
                 Request.Builder()
                     .url(cfg.probeEndpoint())

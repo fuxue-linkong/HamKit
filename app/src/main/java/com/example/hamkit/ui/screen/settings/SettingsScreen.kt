@@ -38,6 +38,7 @@ fun SettingPager(
     // MainViewModel 的状态是 Compose State<T>（非 StateFlow），直接用 by 委托即可
     val reminderSettings by mainViewModel.reminderSettings
     val reminderItems by mainViewModel.reminderItems
+    val wearableStatus by mainViewModel.wearableStatus
 
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -109,10 +110,12 @@ fun SettingPager(
     val businessState = SettingsBusinessState(
         reminderSettings = reminderSettings,
         reminderItems = reminderItems,
+        wearableStatus = wearableStatus,
     )
 
     val actions = SettingsScreenActions(
         onSetCheckUpdate = settingsViewModel::setCheckUpdate,
+        onSetAllowBuildUpdates = settingsViewModel::setAllowBuildUpdates,
         onOpenTheme = { navigator.push(Route.ColorPalette) },
         onSetUiModeIndex = { index ->
             settingsViewModel.setUiMode(if (index == 0) UiMode.Miuix.value else UiMode.Material.value)
@@ -120,8 +123,12 @@ fun SettingPager(
         onOpenAbout = { navigator.push(Route.About) },
         onOpenPrivacy = { navigator.push(Route.PrivacyPolicy) },
         onOpenAiSettings = { navigator.push(Route.AiSettings) },
+        onSetAiAssistantEnabled = settingsViewModel::setAiAssistantEnabled,
         onUpdateReminderSettings = mainViewModel::updateReminderSettings,
+        onTestWearableAlert = mainViewModel::sendTestWearableAlert,
         onOpenReminderList = { navigator.push(Route.ReminderList) },
+        onOpenPermissions = { navigator.push(Route.Permissions) },
+        onOpenLab = { navigator.push(Route.Lab) },
         onCheckUpdateNow = settingsViewModel::checkUpdateNow,
         onDownloadAndInstall = settingsViewModel::downloadAndInstall,
         onClearUpdateResult = settingsViewModel::clearUpdateResult,

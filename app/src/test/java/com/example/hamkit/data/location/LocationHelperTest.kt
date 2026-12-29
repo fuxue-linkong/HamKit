@@ -11,7 +11,6 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-/** 定位缓存秒回与失败分类（自 miuix bd937ef5 移植）。 */
 @RunWith(RobolectricTestRunner::class)
 @Config(manifest = Config.NONE)
 class LocationHelperTest {

@@ -15,7 +15,7 @@ import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 
 /**
- * 从主会话密钥派生子用途密钥（2026-11 安全审计 M-4，自 miuix 45cc65f3 移植）。
+ * 从主会话密钥派生子用途密钥（2026-11 安全审计 M-4）。
  *
  * 背景：OAuth state/nonce Cookie 曾直接用 `SESSION_SECRET + '.oauth'` 当 HMAC
  * 密钥 —— 字符串拼接不是密钥分离：两个用途的密钥材料线性相关，一处泄露即

@@ -83,30 +83,50 @@ enum class AiPreset(
  * [allowCleartext] 默认 false：只允许 https；开启后也只允许私有地址 http
  * （判定见 [AiNetworkPolicy]），并不等于"全局放开"。
  */
+/** 推理等级：OFF 不传思考参数；其余映射到各协议的思考预算。 */
+enum class AiReasoningEffort(
+    val label: String,
+    /** OpenAI 兼容的 reasoning_effort 值；OFF 为 null。 */
+    val apiValue: String?,
+    /** Anthropic budget_tokens。 */
+    val budgetTokens: Int,
+    /** Gemini thinkingBudget（-1 = 动态）。 */
+    val geminiBudget: Int,
+) {
+    OFF("关闭", null, 0, 0),
+    LOW("Low", "low", 1024, 1024),
+    MEDIUM("Medium", "medium", 2048, 2048),
+    HIGH("High", "high", 4096, -1),
+}
+
 data class AiConfig(
     val protocol: AiProtocol = AiProtocol.OPENAI_CHAT,
     val preset: AiPreset = AiPreset.DEEPSEEK,
     val baseUrl: String = AiPreset.DEEPSEEK.baseUrl,
     val model: String = AiPreset.DEEPSEEK.defaultModel,
     val temperature: Float = 0.6f,
-    val maxOutputTokens: Int = 2048,
+    val maxOutputTokens: Int = 8192,
     val stream: Boolean = true,
     val autoRetry: Boolean = true,
     val saveHistory: Boolean = true,
     val historyLimit: Int = 200,
     val allowCleartext: Boolean = false,
+    /** 信任自签 HTTPS（仅对私有地址生效）。 */
+    val allowSelfSigned: Boolean = false,
     /** 自定义系统提示词；空串表示使用 [AiPrompts.DEFAULT_SYSTEM_PROMPT]。 */
     val systemPrompt: String = "",
     /** 被禁用的工具名（模型看不到，也不会调用）。 */
     val disabledTools: Set<String> = emptySet(),
     /** 副作用工具（创建提醒等）执行前是否二次确认。 */
     val confirmSideEffects: Boolean = true,
+    /** 推理等级：默认 Medium。 */
+    val reasoningEffort: AiReasoningEffort = AiReasoningEffort.MEDIUM,
 ) {
     fun normalized(): AiConfig = copy(
         baseUrl = baseUrl.trim().trimEnd('/'),
         model = model.trim(),
         temperature = temperature.coerceIn(0f, 2f),
-        maxOutputTokens = maxOutputTokens.coerceIn(64, 8192),
+        maxOutputTokens = maxOutputTokens.coerceIn(64, 65536),
     )
 
     /** 实际请求地址（按协议拼接，Base URL 允许带或不带版本段）。 */
@@ -184,6 +204,8 @@ data class AiRequest(
     val messages: List<AiMessage>,
     /** 启用的工具；为空时不向模型暴露工具能力。 */
     val tools: List<AiToolSpec> = emptyList(),
+    /** 推理等级；OFF 时不向协议发送思考参数。 */
+    val reasoningEffort: AiReasoningEffort = AiReasoningEffort.OFF,
 )
 
 enum class AiStopReason { END_TURN, TOOL_USE, MAX_TOKENS, CONTENT_FILTER, UNKNOWN }
@@ -205,6 +227,8 @@ sealed interface AiEvent {
 
 enum class AiErrorKind {
     AUTH, RATE_LIMIT, INVALID_REQUEST, SERVER, NETWORK, TIMEOUT, PARSE, NO_CONFIG,
+    /** TLS 握手/证书不受信任（常见于 https 访问 http 端口或自签证书）。 */
+    SSL,
 }
 
 data class AiError(
@@ -250,6 +274,8 @@ data class AiError(
         }
 
         fun fromThrowable(t: Throwable): AiError = when (t) {
+            is javax.net.ssl.SSLException ->
+                AiError(AiErrorKind.SSL, t.message ?: "ssl handshake failed")
             is java.net.SocketTimeoutException ->
                 AiError(AiErrorKind.TIMEOUT, t.message ?: "timeout", retryable = true)
             is java.io.IOException ->
@@ -269,7 +295,30 @@ data class AiProbeResult(
 )
 
 /**
- * 一组可切换的模型配置（连接参数 + 独立 Key 槽位）。
+ * 一个提供商下的模型条目。
+ *
+ * 后四个字段都是可空的「模型级覆盖」：null 表示沿用上层默认（profile / 全局配置），
+ * 这样旧版本数据迁移后行为完全不变。
+ */
+data class AiModelEntry(
+    val id: String,
+    val modelId: String,
+    val displayName: String? = null,
+    /** 上下文窗口（tokens）。仅展示与参考，不参与请求截断。 */
+    val contextWindow: Int? = null,
+    /** 该模型的实际最大输出 tokens；null 用 profile 级。 */
+    val maxOutputTokens: Int? = null,
+    /** 是否支持图片输入；null 时按 [modelVisionSupport] 的启发式判断。 */
+    val vision: Boolean? = null,
+    /** 该模型的推理等级；null 时跟随全局配置。 */
+    val reasoningEffort: AiReasoningEffort? = null,
+) {
+    /** 列表展示名：优先显示名称，否则模型 ID。 */
+    val label: String get() = displayName?.takeIf { it.isNotBlank() } ?: modelId
+}
+
+/**
+ * 一组可切换的模型配置（提供商 + 多个模型 + 独立 Key 槽位）。
  *
  * 全局设置（系统提示词、工具权限、历史等）仍在 [AiConfig] 中，不随模型切换。
  */
@@ -279,33 +328,63 @@ data class AiModelProfile(
     val preset: AiPreset = AiPreset.DEEPSEEK,
     val protocol: AiProtocol = preset.protocol,
     val baseUrl: String = preset.baseUrl,
-    val model: String = preset.defaultModel,
+    val models: List<AiModelEntry> = emptyList(),
+    val selectedModelId: String? = null,
     val temperature: Float = 0.6f,
-    val maxOutputTokens: Int = 2048,
+    val maxOutputTokens: Int = 8192,
 ) {
-    fun normalized(): AiModelProfile = copy(
-        name = name.trim().ifBlank { "未命名" },
-        baseUrl = baseUrl.trim().trimEnd('/'),
-        model = model.trim(),
-        temperature = temperature.coerceIn(0f, 2f),
-        maxOutputTokens = maxOutputTokens.coerceIn(64, 8192),
-    )
+    val currentEntry: AiModelEntry?
+        get() = models.firstOrNull { it.id == selectedModelId } ?: models.firstOrNull()
 
-    /** 把本 profile 的连接参数覆盖到全局配置上。 */
+    val currentModelId: String get() = currentEntry?.modelId.orEmpty()
+
+    fun normalized(): AiModelProfile {
+        val cleaned = models
+            .map {
+                it.copy(
+                    modelId = it.modelId.trim(),
+                    displayName = it.displayName?.trim()?.takeIf { name -> name.isNotEmpty() },
+                    contextWindow = it.contextWindow?.coerceIn(MIN_CONTEXT_WINDOW, MAX_CONTEXT_WINDOW),
+                    maxOutputTokens = it.maxOutputTokens?.coerceIn(64, MAX_OUTPUT_TOKENS),
+                )
+            }
+            .filter { it.modelId.isNotEmpty() }
+        val selected = selectedModelId?.takeIf { id -> cleaned.any { it.id == id } }
+            ?: cleaned.firstOrNull()?.id
+        return copy(
+            name = name.trim().ifBlank { "未命名" },
+            baseUrl = baseUrl.trim().trimEnd('/'),
+            models = cleaned,
+            selectedModelId = selected,
+            temperature = temperature.coerceIn(0f, 2f),
+            maxOutputTokens = maxOutputTokens.coerceIn(64, MAX_OUTPUT_TOKENS),
+        )
+    }
+
+    /** 把本 profile 的连接参数覆盖到全局配置上；模型级覆盖优先于 profile / 全局。 */
     fun applyTo(config: AiConfig): AiConfig {
         val value = normalized()
+        val entry = value.currentEntry
         return config.copy(
             preset = value.preset,
             protocol = value.protocol,
             baseUrl = value.baseUrl,
-            model = value.model,
+            model = value.currentModelId,
             temperature = value.temperature,
-            maxOutputTokens = value.maxOutputTokens,
+            maxOutputTokens = entry?.maxOutputTokens ?: value.maxOutputTokens,
+            reasoningEffort = entry?.reasoningEffort ?: config.reasoningEffort,
         )
     }
 
     companion object {
         const val DEFAULT_ID = "default"
+
+        /** 上下文窗口的合法区间（防止手填 0 或溢出）。 */
+        const val MIN_CONTEXT_WINDOW = 1024
+        const val MAX_CONTEXT_WINDOW = 10_000_000
+
+        /** 单次输出上限；与 [AiConfig.normalized] 保持一致。 */
+        const val MAX_OUTPUT_TOKENS = 65_536
 
         fun fromConfig(id: String, name: String, config: AiConfig): AiModelProfile = AiModelProfile(
             id = id,
@@ -313,7 +392,13 @@ data class AiModelProfile(
             preset = config.preset,
             protocol = config.protocol,
             baseUrl = config.baseUrl,
-            model = config.model,
+            models = listOf(
+                AiModelEntry(
+                    id = "m1",
+                    modelId = config.model.ifBlank { config.preset.defaultModel },
+                ),
+            ),
+            selectedModelId = "m1",
             temperature = config.temperature,
             maxOutputTokens = config.maxOutputTokens,
         )

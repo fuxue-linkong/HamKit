@@ -10,6 +10,7 @@ import androidx.compose.runtime.Immutable
  * @param repeatMode 重复策略：[RepeatMode.ALWAYS] 每次过境提醒；[RepeatMode.DAYTIME_ONLY] 仅白天（6:00-22:00）提醒
  * @param soundEnabled 通知声音开关
  * @param vibrationEnabled 通知振动开关
+ * @param wearableEnabled 是否把提醒同步到手环（小米手环快应用，AOS 前 1 分钟）
  */
 @Immutable
 data class ReminderSettings(
@@ -17,7 +18,8 @@ data class ReminderSettings(
     val leadMinutes: Int = 10,
     val repeatMode: RepeatMode = RepeatMode.ALWAYS,
     val soundEnabled: Boolean = true,
-    val vibrationEnabled: Boolean = true
+    val vibrationEnabled: Boolean = true,
+    val wearableEnabled: Boolean = false
 )
 
 /**
@@ -61,5 +63,10 @@ data class ReminderItem(
     /** 工作模式列表（FM/SSTV 等），空列表表示未知 */
     val modes: List<String>,
     /** 当前是否启用提醒。用户可在提醒列表页单独关闭。 */
-    val enabled: Boolean = true
+    val enabled: Boolean = true,
+    /**
+     * TCA（最大仰角/过境最近点）时刻（UTC 毫秒）。
+     * 0 表示旧版本数据未记录——实时通知的进度条将不绘制 TCA 打点。
+     */
+    val maxElevationTimeMillis: Long = 0L
 )

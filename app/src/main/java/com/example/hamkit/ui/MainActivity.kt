@@ -15,6 +15,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import android.Manifest
 import android.content.pm.PackageManager
+import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -68,6 +69,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import com.example.hamkit.R
 import com.example.hamkit.HamKitApplication
 import com.example.hamkit.data.privacy.AmapPrivacyInitializer
+import com.example.hamkit.data.onboarding.OnboardingStore
 import com.example.hamkit.data.privacy.PrivacyConsentStore
 import com.example.hamkit.data.sstv.SstvLaunchIntent
 import com.example.hamkit.data.sstv.SstvLaunchRequest
@@ -84,12 +86,15 @@ import com.example.hamkit.ui.screen.about.AboutScreen
 import com.example.hamkit.ui.screen.colorpalette.ColorPaletteScreen
 import com.example.hamkit.ui.screen.home.HomePager
 import com.example.hamkit.ui.screen.location.LocationDetailScreen
+import com.example.hamkit.ui.screen.onboarding.OnboardingScreen
 import com.example.hamkit.ui.screen.permission.PermissionScreen
 import com.example.hamkit.ui.screen.privacy.PrivacyConsentScreen
 import com.example.hamkit.ui.screen.privacy.PrivacyPolicyScreen
 import com.example.hamkit.ui.screen.reminder.ReminderListRouteScreen
+import com.example.hamkit.ui.screen.lab.LabRouteScreen
 import com.example.hamkit.ui.screen.satellite.SatelliteFilterScreen
 import com.example.hamkit.ui.screen.satellite.SatelliteManagementScreen
+import com.example.hamkit.ui.screen.satellite.SatelliteTabScreen
 import com.example.hamkit.ui.screen.satellite.SatelliteDetailScreen
 import com.example.hamkit.ui.screen.satellite.SatelliteRadarScreen
 import com.example.hamkit.ui.screen.satellite.SatelliteMapScreen
@@ -114,11 +119,14 @@ import com.example.hamkit.ui.screen.settings.SettingsScreenActions
 import com.example.hamkit.ui.screen.settings.UpdateDialogs
 import com.example.hamkit.ui.theme.HamKitTheme
 import com.example.hamkit.ui.theme.LocalColorMode
+import com.example.hamkit.ui.theme.LocalMotionScale
 import com.example.hamkit.ui.theme.LocalEnableBlur
+import com.example.hamkit.ui.theme.MotionScale
 import com.example.hamkit.ui.theme.LocalEnableFloatingBottomBar
 import com.example.hamkit.ui.theme.LocalEnableFloatingBottomBarBlur
 import com.example.hamkit.ui.util.rememberBlurBackdrop
 import com.example.hamkit.ui.viewmodel.MainActivityViewModel
+import com.example.hamkit.ui.viewmodel.MainPage
 import com.example.hamkit.ui.viewmodel.MainPagerConfig
 import com.example.hamkit.ui.viewmodel.SettingsViewModel
 import top.yukonga.miuix.kmp.basic.Scaffold
@@ -155,22 +163,12 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             val context = LocalContext.current
-            var consentGranted by remember {
-                mutableStateOf(PrivacyConsentStore.isAccepted(context))
-            }
+            var onboarded by remember { mutableStateOf(OnboardingStore.isDone(context)) }
 
-            // 首启隐私闸门：同意前不创建业务 ViewModel、不请求权限、不初始化高德 SDK。
-            if (!consentGranted) {
-                PrivacyConsentScreen(
-                    onAgree = { aprsPublic ->
-                        PrivacyConsentStore.accept(
-                            context = context,
-                            location = true,
-                            aprsPublic = aprsPublic,
-                        )
-                        AmapPrivacyInitializer.initialize(context)
-                        consentGranted = true
-                    },
+            // 首启引导闸门：欢迎/功能/权限/协议完成后才创建业务 ViewModel、请求定位/通知。
+            if (!onboarded) {
+                OnboardingScreen(
+                    onFinish = { onboarded = true },
                     onDecline = { (context as? Activity)?.finishAffinity() },
                 )
                 return@setContent
@@ -253,6 +251,7 @@ class MainActivity : ComponentActivity() {
                         MainScreen(
                             initialPage = selectedMainPage,
                             onPageChanged = viewModel::setSelectedMainPage,
+                            aiEnabled = uiState.aiAssistantEnabled,
                         )
                     }
 
@@ -297,6 +296,7 @@ class MainActivity : ComponentActivity() {
                                     }
                                 }
                                 entry<Route.ReminderList> { WithApplicationViewModelStoreOwner { ReminderListRouteScreen() } }
+                                entry<Route.Lab> { WithApplicationViewModelStoreOwner { LabRouteScreen() } }
                                 entry<Route.LocationDetail> { WithApplicationViewModelStoreOwner { LocationDetailScreen() } }
                                 entry<Route.AprsMain> { WithApplicationViewModelStoreOwner { AprsMainScreen(onNavigate = { navigator.push(it) }, onNavigateBack = { navigator.pop() }) } }
                                 entry<Route.AprsSettings> { WithApplicationViewModelStoreOwner { AprsSettingsScreen(onNavigateBack = { navigator.pop() }, onNavigate = { navigator.push(it) }) } }
@@ -390,6 +390,7 @@ val LocalMainViewModel = staticCompositionLocalOf<MainViewModel> { error("LocalM
 fun MainScreen(
     initialPage: Int = 0,
     onPageChanged: (Int) -> Unit = {},
+    aiEnabled: Boolean = false,
 ) {
     val navController = LocalNavigator.current
     val enableBlur = LocalEnableBlur.current
@@ -398,19 +399,46 @@ fun MainScreen(
     // 更新对话框提升到此渲染：启动自动检查与设置页手动检查共用同一弹窗
     val settingsViewModel = appViewModel<SettingsViewModel>()
     val settingsUiState by settingsViewModel.uiState.collectAsStateWithLifecycle()
-    val pagerState = rememberPagerState(initialPage = initialPage, pageCount = { MainPagerConfig.PAGE_COUNT })
+    // 页签集合随 AI 开关变化：首页 → 卫星 →（AI）→ 设置
+    val pages = remember(aiEnabled) { MainPagerConfig.pages(aiEnabled) }
+    val pagerState = rememberPagerState(
+        initialPage = initialPage.coerceIn(0, pages.lastIndex),
+        pageCount = { pages.size },
+    )
     val mainPagerState = rememberMainPagerState(pagerState)
     var userScrollEnabled by remember { mutableStateOf(true) }
     val uiMode = LocalUiMode.current
+    val backgroundAlpha = settingsUiState.backgroundAlpha.coerceIn(0.5f, 1f)
+    val context = LocalContext.current
+    val window = (context as? Activity)?.window
+    val defaultWindowBackground = remember { window?.decorView?.background }
+    LaunchedEffect(backgroundAlpha) {
+        window?.setBackgroundDrawable(
+            if (backgroundAlpha < 1f) {
+                android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT)
+            } else {
+                defaultWindowBackground
+            },
+        )
+    }
     val surfaceColor = when (uiMode) {
         UiMode.Material -> MaterialTheme.colorScheme.surface // Blur is not used in Material, this is just a placeholder
         UiMode.Miuix -> MiuixTheme.colorScheme.surface
-    }
+    }.copy(alpha = backgroundAlpha)
     val blurBackdrop = rememberBlurBackdrop(enableBlur)
 
     val backdrop = rememberLayerBackdrop {
         drawRect(surfaceColor)
         drawContent()
+    }
+
+    // AI 开关切换后页签重新排布（设置页下标会变）；把当前页落回设置页，避免索引错位
+    var previousAiEnabled by remember { mutableStateOf(aiEnabled) }
+    LaunchedEffect(aiEnabled) {
+        if (previousAiEnabled != aiEnabled) {
+            previousAiEnabled = aiEnabled
+            mainPagerState.animateToPage(MainPagerConfig.settingsIndex(aiEnabled))
+        }
     }
 
     val settledPage = mainPagerState.pagerState.settledPage
@@ -429,10 +457,17 @@ fun MainScreen(
     val useNavigationRail = isLandscape && !(uiMode == UiMode.Miuix && enableFloatingBottomBar)
 
     CompositionLocalProvider(
-        LocalMainPagerState provides mainPagerState
+        LocalMainPagerState provides mainPagerState,
+        LocalMotionScale provides runCatching {
+            MotionScale.valueOf(settingsUiState.motionScale)
+        }.getOrDefault(MotionScale.STANDARD),
     ) {
         val pagerContent = @Composable { bottomInnerPadding: Dp ->
-            Box(modifier = if (blurBackdrop != null) Modifier.layerBackdrop(blurBackdrop) else Modifier) {
+            Box(
+                modifier = Modifier
+                    .background(surfaceColor)
+                    .then(if (blurBackdrop != null) Modifier.layerBackdrop(blurBackdrop) else Modifier),
+            ) {
                 HorizontalPager(
                     modifier = Modifier
                         .then(if (enableFloatingBottomBar && enableFloatingBottomBarBlur) Modifier.layerBackdrop(backdrop) else Modifier),
@@ -441,10 +476,11 @@ fun MainScreen(
                     userScrollEnabled = userScrollEnabled,
                 ) { page ->
                     val isCurrentPage = page == settledPage
-                    when (page) {
-                        0 -> HomePager(navController, bottomInnerPadding, isCurrentPage)
-                        1 -> AiAssistantScreen(bottomInnerPadding = bottomInnerPadding)
-                        2 -> SettingPager(navController, bottomInnerPadding)
+                    when (pages[page]) {
+                        MainPage.HOME -> HomePager(navController, bottomInnerPadding, isCurrentPage)
+                        MainPage.SATELLITE -> SatelliteTabScreen(bottomInnerPadding = bottomInnerPadding)
+                        MainPage.AI -> AiAssistantScreen(bottomInnerPadding = bottomInnerPadding)
+                        MainPage.SETTINGS -> SettingPager(navController, bottomInnerPadding)
                     }
                 }
             }
@@ -460,6 +496,7 @@ fun MainScreen(
                     Row {
                         SideRail(
                             blurBackdrop = blurBackdrop,
+                            aiEnabled = aiEnabled,
                         )
                         Box(
                             modifier = Modifier
@@ -475,6 +512,7 @@ fun MainScreen(
                     Row {
                         SideRail(
                             blurBackdrop = blurBackdrop,
+                            aiEnabled = aiEnabled,
                         )
                         Box(
                             modifier = Modifier
@@ -495,6 +533,7 @@ fun MainScreen(
                         blurBackdrop = blurBackdrop,
                         backdrop = backdrop,
                         modifier = Modifier.align(Alignment.BottomCenter),
+                        aiEnabled = aiEnabled,
                     )
                 }
             }

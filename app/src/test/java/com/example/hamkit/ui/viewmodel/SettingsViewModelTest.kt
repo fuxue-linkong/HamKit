@@ -1,12 +1,15 @@
-﻿package com.example.hamkit.ui.viewmodel
+package com.example.hamkit.ui.viewmodel
 
 import com.example.hamkit.HamKitApplication
 import com.example.hamkit.data.repository.SettingsRepository
 import com.example.hamkit.ui.UiMode
+import com.example.hamkit.ui.screen.settings.SettingsUiState
+import com.example.hamkit.ui.util.LatestVersionInfo
 import com.materialkolor.PaletteStyle
 import com.materialkolor.dynamiccolor.ColorSpec
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -30,6 +33,7 @@ import org.robolectric.annotation.Config
 class FakeSettingsRepository : SettingsRepository {
     override var uiMode: String = UiMode.DEFAULT_VALUE
     override var checkUpdate: Boolean = true
+    override var allowBuildUpdates: Boolean = false
     override var themeMode: Int = 0
     override var miuixMonet: Boolean = false
     override var keyColor: Int = 0
@@ -40,7 +44,10 @@ class FakeSettingsRepository : SettingsRepository {
     override var enableFloatingBottomBar: Boolean = true
     override var enableFloatingBottomBarBlur: Boolean = true
     override var pageScale: Float = 1.0f
+    override var motionScale: String = "STANDARD"
+    override var backgroundAlpha: Float = 1f
     override var customBackgroundUri: String = ""
+    override var aiAssistantEnabled: Boolean = false
 }
 
 /**
@@ -82,6 +89,7 @@ class SettingsViewModelTest {
         val state = viewModel.uiState.first()
         assertEquals(UiMode.DEFAULT_VALUE, state.uiMode)
         assertTrue(state.checkUpdate)
+        assertFalse(state.allowBuildUpdates)
         assertEquals(0, state.themeMode)
         assertFalse(state.miuixMonet)
         assertEquals(1.0f, state.pageScale, 0.001f)
@@ -98,6 +106,21 @@ class SettingsViewModelTest {
         val state = viewModel.uiState.first()
         assertFalse(state.checkUpdate)
         assertFalse(fakeRepo.checkUpdate)
+    }
+
+    @Test
+    fun `setAllowBuildUpdates updates state and repository`() = runTest(testDispatcher) {
+        // 关闭自动检查，避免 setter 走网络检查路径
+        fakeRepo.checkUpdate = false
+        viewModel.refresh()
+        advanceUntilIdle()
+
+        viewModel.setAllowBuildUpdates(true)
+        advanceUntilIdle()
+
+        val state = viewModel.uiState.first()
+        assertTrue(state.allowBuildUpdates)
+        assertTrue(fakeRepo.allowBuildUpdates)
     }
 
     @Test
@@ -262,6 +285,39 @@ class SettingsViewModelTest {
         advanceUntilIdle()
 
         val state = viewModel.uiState.first()
+        assertFalse(state.updateAvailable)
+        assertEquals(0, state.latestVersionInfo.versionCode)
+        assertFalse(state.updateError)
+        assertEquals(-1, state.downloadProgress)
+    }
+
+    @Test
+    fun `clearUpdateResult dismisses download error state`() = runTest(testDispatcher) {
+        // 注入一条下载地址不在白名单的更新信息：downloadAndInstall 走同步拒绝分支置 updateError，
+        // 复现「错误弹窗关不掉」的状态前提（不触网）
+        val info = LatestVersionInfo(
+            versionCode = 99,
+            versionName = "9.9.9",
+            downloadUrl = "https://disallowed.example.com/app.apk",
+        )
+        val field = SettingsViewModel::class.java.getDeclaredField("_uiState")
+        field.isAccessible = true
+        @Suppress("UNCHECKED_CAST")
+        val stateFlow = field.get(viewModel) as MutableStateFlow<SettingsUiState>
+        stateFlow.value = stateFlow.value.copy(latestVersionInfo = info, updateAvailable = true)
+
+        viewModel.downloadAndInstall()
+        advanceUntilIdle()
+        assertTrue(viewModel.uiState.first().updateError)
+
+        // 关闭错误弹窗的唯一入口：必须把错误态一并重置，否则 UpdateDialogs 继续组合错误弹窗
+        viewModel.clearUpdateResult()
+        advanceUntilIdle()
+
+        val state = viewModel.uiState.first()
+        assertFalse(state.updateError)
+        assertEquals("", state.updateErrorMessage)
+        assertEquals(-1, state.downloadProgress)
         assertFalse(state.updateAvailable)
         assertEquals(0, state.latestVersionInfo.versionCode)
     }

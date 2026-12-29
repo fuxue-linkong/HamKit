@@ -37,7 +37,6 @@ fun HomePager(
 
     // MainViewModel 的状态是 Compose State<T>（非 StateFlow），直接用 by 委托即可
     val locationState by mainViewModel.locationState
-    val satelliteState by mainViewModel.satelliteState
     val weather by mainViewModel.weather
     val weatherLoading by mainViewModel.weatherLoading
     val weatherError by mainViewModel.weatherError
@@ -80,7 +79,6 @@ fun HomePager(
         onOpenUrl = uriHandler::openUri,
         onRefreshLocation = { mainViewModel.refreshLocation() },
         onRefreshWeather = { mainViewModel.refreshWeather(force = true) },
-        onSatelliteManagementClick = { navigator.push(Route.SatelliteManagement) },
         onCWPracticeClick = { navigator.push(Route.CWPractice) },
         onLocationDetailClick = { navigator.push(Route.LocationDetail) },
         onAprsClick = { navigator.push(Route.AprsMain) },
@@ -91,7 +89,6 @@ fun HomePager(
 
     val businessState = HomeBusinessState(
         location = locationState,
-        satellites = satelliteState,
         weather = weather,
         weatherLoading = weatherLoading,
         weatherError = weatherError,

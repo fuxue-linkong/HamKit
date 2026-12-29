@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -23,6 +24,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -50,9 +52,12 @@ import com.example.hamkit.data.satellite.RadioInfo
 import com.example.hamkit.data.satellite.SatelliteLiveInfo
 import com.example.hamkit.data.sstv.SstvSatelliteLink
 import com.example.hamkit.ui.LocalMainViewModel
+import com.example.hamkit.ui.component.StatCell
+import com.example.hamkit.ui.component.StatEmphasis
 import com.example.hamkit.ui.navigation3.LocalNavigator
 import com.example.hamkit.ui.navigation3.Route
 import com.example.hamkit.ui.theme.LocalCardAlpha
+import com.example.hamkit.ui.theme.SafeColors
 
 /**
  * 卫星详情页（Material3 风格）。
@@ -63,6 +68,7 @@ import com.example.hamkit.ui.theme.LocalCardAlpha
 fun SatelliteDetailMaterial(catalogNumber: Int, onBack: () -> Unit = {}) {
     val navigator = LocalNavigator.current
     val mainViewModel = LocalMainViewModel.current
+    rememberSatellitePassLiveUpdates()
     val locationState by mainViewModel.locationState
     val radioMap by mainViewModel.radioMap
     val session = rememberSatelliteLiveSession(catalogNumber)
@@ -78,8 +84,14 @@ fun SatelliteDetailMaterial(catalogNumber: Int, onBack: () -> Unit = {}) {
 
     Scaffold(
         topBar = {
+            // D5 整改：顶栏滚动时保持 surface 底色（对齐 Miuix 版 BlurredBar 的
+            // surface 0.87 混合观感——Material 侧按 SettingsMaterial 惯例用 scrolledContainerColor 实现）
             TopAppBar(
                 title = { Text(session.satelliteName) },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    scrolledContainerColor = MaterialTheme.colorScheme.surface,
+                ),
                 navigationIcon = {
                     IconButton(onClick = dropUnlessResumed { onBack() }) {
                         Icon(
@@ -132,19 +144,21 @@ fun SatelliteDetailMaterial(catalogNumber: Int, onBack: () -> Unit = {}) {
                 }
             }
 
-            // 多普勒频率
-            DetailCardMaterial {
-                val downlink = liveInfo?.dopplerDownlinkHz
-                val uplink = liveInfo?.dopplerUplinkHz
-                DetailRowMaterial(
-                    label = "下行频率",
-                    value = downlink?.let { formatFrequencyHz(it) } ?: "数据不可用"
-                )
-                Spacer(Modifier.height(6.dp))
-                DetailRowMaterial(
-                    label = "上行频率",
-                    value = uplink?.let { formatFrequencyHz(it) } ?: "数据不可用"
-                )
+            // 多普勒频率（E6 整改：无数据时整卡隐藏，与 Miuix 版一致）
+            if (liveInfo?.dopplerDownlinkHz != null || liveInfo?.dopplerUplinkHz != null) {
+                DetailCardMaterial {
+                    val downlink = liveInfo?.dopplerDownlinkHz
+                    val uplink = liveInfo?.dopplerUplinkHz
+                    downlink?.let {
+                        DetailRowMaterial(label = "下行频率", value = formatFrequencyHz(it))
+                    }
+                    if (downlink != null && uplink != null) {
+                        Spacer(Modifier.height(6.dp))
+                    }
+                    uplink?.let {
+                        DetailRowMaterial(label = "上行频率", value = formatFrequencyHz(it))
+                    }
+                }
             }
 
             // 转发器列表（多收发器：名称 + 频率 + 模式 + 状态）
@@ -166,7 +180,11 @@ fun SatelliteDetailMaterial(catalogNumber: Int, onBack: () -> Unit = {}) {
             // 蚀状态 + 星下点 + 相位
             DetailCardMaterial {
                 val eclipsed = liveInfo?.isEclipsed ?: false
-                val eclipseColor = if (eclipsed) Color(0xFFF44336) else Color(0xFF4CAF50)
+                val eclipseColor = if (eclipsed) {
+                    SafeColors.statusColors(SafeColors.StatusTone.ERROR).foreground
+                } else {
+                    SafeColors.statusColors(SafeColors.StatusTone.SUCCESS).foreground
+                }
                 DetailRowMaterial(
                     label = "日照状态",
                     value = if (eclipsed) "蚀中（地影）" else "日照中",
@@ -213,7 +231,7 @@ fun SatelliteDetailMaterial(catalogNumber: Int, onBack: () -> Unit = {}) {
                 }
             }
 
-            // 操作按钮
+            // 操作按钮（B8 整改：主按钮 + 次级降级权重，与 Miuix 版一致）
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -235,7 +253,11 @@ fun SatelliteDetailMaterial(catalogNumber: Int, onBack: () -> Unit = {}) {
                     onClick = dropUnlessResumed {
                         navigator.push(Route.SatelliteMap(catalogNumber))
                     },
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier.weight(1f),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                    )
                 ) {
                     Icon(
                         imageVector = Icons.Filled.Map,
@@ -255,11 +277,21 @@ fun SatelliteDetailMaterial(catalogNumber: Int, onBack: () -> Unit = {}) {
 private fun SatelliteLivePanelMaterial(liveInfo: SatelliteLiveInfo?) {
     DetailCardMaterial {
         if (liveInfo == null) {
-            Text(
-                text = "正在计算实时位置…",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(16.dp),
+                    strokeWidth = 2.dp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Text(
+                    text = "正在计算实时位置…",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
             return@DetailCardMaterial
         }
         Row(
@@ -302,7 +334,7 @@ private fun SatelliteLivePanelMaterial(liveInfo: SatelliteLiveInfo?) {
         Text(
             text = if (liveInfo.isAboveHorizon) "● 在地平线以上" else "○ 在地平线以下",
             style = MaterialTheme.typography.bodySmall,
-            color = if (liveInfo.isAboveHorizon) Color(0xFF4CAF50)
+            color = if (liveInfo.isAboveHorizon) SafeColors.statusColors(SafeColors.StatusTone.SUCCESS).foreground
             else MaterialTheme.colorScheme.onSurfaceVariant
         )
     }
@@ -310,36 +342,22 @@ private fun SatelliteLivePanelMaterial(liveInfo: SatelliteLiveInfo?) {
 
 @Composable
 private fun LiveBigNumberMaterial(label: String, value: String, modifier: Modifier = Modifier) {
-    Column(modifier = modifier) {
-        Text(
-            text = value,
-            style = MaterialTheme.typography.headlineMedium,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.primary
-        )
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-    }
+    StatCell(
+        label = label,
+        value = value,
+        emphasis = StatEmphasis.Hero,
+        modifier = modifier
+    )
 }
 
 @Composable
 private fun LiveSmallNumberMaterial(label: String, value: String, modifier: Modifier = Modifier) {
-    Column(modifier = modifier) {
-        Text(
-            text = value,
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.onSurface
-        )
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-    }
+    StatCell(
+        label = label,
+        value = value,
+        emphasis = StatEmphasis.Inline,
+        modifier = modifier
+    )
 }
 
 // ---- 通用卡片 ----
@@ -413,8 +431,8 @@ private fun SatelliteDetailPlaceholderMaterial(content: @Composable () -> Unit) 
 private fun TransceiverDetailRowMaterial(radio: RadioInfo) {
     val title = if (radio.inverted) "INV: ${radio.displayName}" else radio.displayName
     val (statusText, statusColor) = when (radio.status) {
-        RadioInfo.STATUS_ACTIVE -> "活跃" to Color(0xFF4CAF50)
-        RadioInfo.STATUS_FUTURE -> "未启用" to Color(0xFF42A5F5)
+        RadioInfo.STATUS_ACTIVE -> "活跃" to SafeColors.statusColors(SafeColors.StatusTone.SUCCESS).foreground
+        RadioInfo.STATUS_FUTURE -> "未启用" to SafeColors.statusColors(SafeColors.StatusTone.INFO).foreground
         else -> "停用" to MaterialTheme.colorScheme.onSurfaceVariant
     }
     Column(modifier = Modifier.fillMaxWidth()) {

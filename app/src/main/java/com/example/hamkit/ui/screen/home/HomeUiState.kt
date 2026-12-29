@@ -4,7 +4,6 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
 import com.example.hamkit.data.weather.WeatherResult
 import com.example.hamkit.ui.LocationUiState
-import com.example.hamkit.ui.SatelliteUiState
 import com.example.hamkit.ui.util.LatestVersionInfo
 import java.io.File
 
@@ -22,7 +21,6 @@ data class HomeUiState(
 @Immutable
 data class HomeBusinessState(
     val location: LocationUiState,
-    val satellites: SatelliteUiState,
     val weather: WeatherResult?,
     val weatherLoading: Boolean,
     val weatherError: String?,
@@ -37,7 +35,6 @@ data class HomeActions(
     val onOpenUrl: (String) -> Unit,
     val onRefreshLocation: () -> Unit = {},
     val onRefreshWeather: () -> Unit = {},
-    val onSatelliteManagementClick: () -> Unit = {},
     val onCWPracticeClick: () -> Unit = {},
     val onLocationDetailClick: () -> Unit = {},
     val onAprsClick: () -> Unit = {},

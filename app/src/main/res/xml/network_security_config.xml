@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  传输安全策略（2026-11 安全审计后收紧，自 miuix 45cc65f3 移植）：
+  传输安全策略（2026-11 安全审计后收紧）：
 
   base-config 恢复平台默认：
     · 禁止明文（cleartextTrafficPermitted 默认 false）；
@@ -11,6 +11,7 @@
     · 明文 http：OkHttp 不强制 scheme，由 AiNetworkPolicy.validate 在请求前校验
       「用户显式开启开关 + host 为私有地址（10/8、172.16/12、192.168/16、
       localhost、.local、.lan）」，公网 http 直接拒绝；
+    · 自签 HTTPS：由 AiHttp.trustAll 客户端处理（同样仅限私有地址，见 AiHttp）；
     · 其它业务（高德/AMSAT/SatNOGS/GitHub/aprs.fi）全部 https，不提供降级。
 -->
 <network-security-config>

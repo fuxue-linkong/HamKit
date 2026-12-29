@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -25,6 +26,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
@@ -64,6 +66,7 @@ import com.example.hamkit.ui.component.material.SegmentedSwitchItem
 import com.example.hamkit.ui.navigation3.Route
 import com.example.hamkit.ui.viewmodel.SstvViewModel
 import kotlin.math.roundToInt
+import com.example.hamkit.ui.theme.Radii
 
 /**
  * SSTV 接收主界面的 Material（Material 3）风格实现。
@@ -272,6 +275,14 @@ fun SstvMainScreenMaterial(
                             // 导入期间禁用而不是换配色：换配色仍可点，重复导入会被 ViewModel 静默忽略
                             enabled = !uiState.importing,
                         ) {
+                            if (uiState.importing) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(16.dp),
+                                    strokeWidth = 2.dp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Spacer(Modifier.size(6.dp))
+                            }
                             Text(if (uiState.importing) "导入中…" else "导入录音")
                         }
                         OutlinedButton(onClick = { viewModel.saveCurrent() }, modifier = Modifier.weight(1f)) {
@@ -439,7 +450,7 @@ fun SstvMainScreenMaterial(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .height(120.dp)
-                                    .clip(RoundedCornerShape(8.dp))
+                                    .clip(RoundedCornerShape(Radii.Control))
                                     .background(Color(0xFF101014)),
                                 contentAlignment = Alignment.Center,
                             ) {
@@ -596,7 +607,7 @@ private fun SstvPreviewMaterial(
         modifier = Modifier
             .fillMaxWidth()
             .aspectRatio(aspect)
-            .clip(RoundedCornerShape(8.dp))
+            .clip(RoundedCornerShape(Radii.Control))
             .background(Color.Black),
         contentAlignment = Alignment.Center,
     ) {

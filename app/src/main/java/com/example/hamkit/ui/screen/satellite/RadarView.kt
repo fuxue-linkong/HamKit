@@ -38,6 +38,8 @@ import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.sp
 import com.example.hamkit.R
+import com.example.hamkit.ui.theme.SafeColors
+import com.example.hamkit.ui.theme.isInDarkTheme
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
@@ -47,10 +49,10 @@ private const val STROKE_WIDTH = 6f
 private const val SWEEP_DURATION_MS = 8_000
 private val PI_2 = PI / 2.0
 
-private val AIM_COLOR = Color(0xFFBA1A1A)
-private val PRIMARY_COLOR = Color(0xFF4CAF50)
-private val RADAR_COLOR = Color(0xFF546E7A)
-private val ECLIPSED_COLOR = Color(0xFFF44336)
+// 绘制色默认值统一走 SafeColors 令牌（深浅色模式各自取变体），
+// 调用方可通过参数覆盖（如 AI 卡片复用时传入主题色）。
+private val RADAR_COLOR_LIGHT = Color(0xFF546E7A)
+private val RADAR_COLOR_DARK = Color(0xFF90A4AE)
 
 @Composable
 fun RadarView(
@@ -66,9 +68,16 @@ fun RadarView(
     shouldShowSweep: Boolean = true,
     shouldUseCompass: Boolean = false,
     shouldFlipRadar: Boolean = false,
-    sweepColor: Color = PRIMARY_COLOR,
+    /** D9：紧凑模式（AI 卡片复用）——细描边、隐藏仰角标签，保持同一套绘制语言 */
+    compact: Boolean = false,
+    sweepColor: Color = SafeColors.successIcon,
+    trackColor: Color = SafeColors.infoIcon,
+    eclipsedDotColor: Color = SafeColors.statusColors(SafeColors.StatusTone.ERROR).foreground,
+    radarColor: Color = if (isInDarkTheme()) RADAR_COLOR_DARK else RADAR_COLOR_LIGHT,
+    aimColor: Color = SafeColors.statusColors(SafeColors.StatusTone.INFO).foreground.copy(alpha = 0.6f),
     modifier: Modifier = Modifier,
 ) {
+    val strokeWidth = if (compact) 3f else STROKE_WIDTH
     val pulseTransition = rememberInfiniteTransition(label = "pulseScale")
     val pulseRadius by pulseTransition.animateFloat(
         initialValue = 16f,
@@ -121,21 +130,21 @@ fun RadarView(
 
         rotate(rotation) {
             if (shouldShowSweep) cachedSweepBrush?.let { drawSweep(center, sweepDegrees, radius, it) }
-            drawRadar(radius, RADAR_COLOR)
-            drawElevationLabels(radius, sweepColor, measurer)
+            drawRadar(radius, radarColor, strokeWidth)
+            if (!compact) drawElevationLabels(radius, sweepColor, measurer)
             translate(center.x, center.y) {
-                drawTrack(trackPath, trackEffect, AIM_COLOR, sweepColor)
+                drawTrack(trackPath, trackEffect, trackColor, sweepColor, strokeWidth)
                 if (azimuthDeg != null && elevationDeg != null && elevationDeg > 0.0) {
-                    drawPosition(azimuthDeg, elevationDeg, radius, isEclipsed, pulseRadius, sweepColor)
+                    drawPosition(azimuthDeg, elevationDeg, radius, isEclipsed, pulseRadius, sweepColor, eclipsedDotColor, compact)
                 }
                 if (sunAzimuthDeg != null && sunElevationDeg != null && sunElevationDeg > 0.0) {
                     drawBodyIcon(sunAzimuthDeg, sunElevationDeg, radius, sweepColor, sunPainter, 52f)
                 }
                 if (moonAzimuthDeg != null && moonElevationDeg != null && moonElevationDeg > 0.0) {
-                    drawBodyIcon(moonAzimuthDeg, moonElevationDeg, radius, RADAR_COLOR, moonPainter, 52f)
+                    drawBodyIcon(moonAzimuthDeg, moonElevationDeg, radius, radarColor, moonPainter, 52f)
                 }
                 if (shouldUseCompass && phoneAzimuthDeg != null) {
-                    drawAim(phoneAzimuthDeg.toDouble(), radius, AIM_COLOR)
+                    drawAim(phoneAzimuthDeg.toDouble(), radius, aimColor)
                 }
             }
         }
@@ -144,13 +153,13 @@ fun RadarView(
 
 // ── Look4Sat 风格绘制函数 ──
 
-private fun DrawScope.drawRadar(radius: Float, color: Color) {
+private fun DrawScope.drawRadar(radius: Float, color: Color, strokeWidth: Float = STROKE_WIDTH) {
     val step = radius / CIRCLES
     for (i in 0 until CIRCLES) {
-        drawCircle(color, radius - step * i, style = Stroke(STROKE_WIDTH))
+        drawCircle(color, radius - step * i, style = Stroke(strokeWidth))
     }
-    drawLine(color, Offset(center.x - radius, center.y), Offset(center.x + radius, center.y), STROKE_WIDTH)
-    drawLine(color, Offset(center.x, center.y - radius), Offset(center.x, center.y + radius), STROKE_WIDTH)
+    drawLine(color, Offset(center.x - radius, center.y), Offset(center.x + radius, center.y), strokeWidth)
+    drawLine(color, Offset(center.x, center.y - radius), Offset(center.x, center.y + radius), strokeWidth)
 }
 
 private fun DrawScope.drawElevationLabels(radius: Float, color: Color, measurer: TextMeasurer) {
@@ -163,19 +172,24 @@ private fun DrawScope.drawElevationLabels(radius: Float, color: Color, measurer:
     }
 }
 
-private fun DrawScope.drawTrack(path: Path, effect: PathEffect, color: Color, effectColor: Color) {
+private fun DrawScope.drawTrack(
+    path: Path, effect: PathEffect, color: Color, effectColor: Color,
+    strokeWidth: Float = STROKE_WIDTH,
+) {
     if (path.isEmpty) return
-    drawPath(path, color, style = Stroke(STROKE_WIDTH))
-    drawPath(path, effectColor, style = Stroke(pathEffect = effect))
+    drawPath(path, color, style = Stroke(strokeWidth))
+    drawPath(path, effectColor, style = Stroke(strokeWidth, pathEffect = effect))
 }
 
 private fun DrawScope.drawPosition(
     azimuthDeg: Double, elevationDeg: Double, radius: Float,
-    isEclipsed: Boolean, posRadius: Float, color: Color,
+    isEclipsed: Boolean, posRadius: Float, color: Color, eclipsedColor: Color,
+    compact: Boolean = false,
 ) {
     val pos = sph2Cart(azimuthDeg, elevationDeg, radius)
-    val dotColor = if (isEclipsed) ECLIPSED_COLOR else color
-    drawCircle(dotColor, 16f, pos)
+    val dotColor = if (isEclipsed) eclipsedColor else color
+    val dotRadius = if (compact) 9f else 16f
+    drawCircle(dotColor, dotRadius, pos)
     if (!isEclipsed) drawCircle(dotColor.copy(alpha = 1f - (posRadius / 64f)), posRadius, pos)
 }
 

@@ -32,7 +32,11 @@ import java.time.Instant
 
 /** 卫星解析结果：成功拿到唯一引用，或失败并带统一错误输出。 */
 private sealed interface SatelliteLookup {
-    data class Found(val ref: AiSatelliteRef) : SatelliteLookup
+    data class Found(
+        val ref: AiSatelliteRef,
+        val autoMatched: Boolean = false,
+        val candidates: List<AiSatelliteRef> = emptyList(),
+    ) : SatelliteLookup
     data class Failed(val outcome: ToolOutcome) : SatelliteLookup
 }
 
@@ -44,21 +48,26 @@ private sealed interface SatelliteLookup {
  * 不能再像旧实现那样静默取列表第一条（会命中 `OUTPOST MISSION2`）。
  */
 private fun resolveOrError(ctx: AiToolContext, args: JSONObject): SatelliteLookup {
-    val query = args.optStringOrNullArg("satellite")
-        ?: args.optStringOrNullArg("query")
-        ?: return SatelliteLookup.Failed(errorOutcome("缺少卫星名称或 NORAD 编号"))
+    // 模型常把 NORAD 放进 norad_id；优先于名称，避免 "ISS" 这类歧义
+    val norad = args.optIntOrNullArg("norad_id")
+    val query = when {
+        norad != null -> norad.toString()
+        else -> args.optStringOrNullArg("satellite")
+            ?: args.optStringOrNullArg("query")
+            ?: return SatelliteLookup.Failed(
+                errorOutcome("缺少卫星名称或 NORAD 编号（可传 satellite 或 norad_id）"),
+            )
+    }
     val candidates = ctx.facade.satelliteCandidates(query)
     return when {
         candidates.isEmpty() -> SatelliteLookup.Failed(
             errorOutcome("没有找到卫星 \"$query\"，请给出名称或 NORAD 编号")
         )
-        candidates.size > 1 -> SatelliteLookup.Failed(
-            errorOutcome(
-                "卫星名称 \"$query\" 有歧义，请用 NORAD 编号指定：" +
-                    candidates.take(5).joinToString("、") {
-                        "${it.name} (#${it.catalogNumber})"
-                    }
-            )
+        // 名称歧义时用排序第一的候选，避免模型反复重试；结果里附带候选，可再用 norad_id 纠正
+        candidates.size > 1 -> SatelliteLookup.Found(
+            ref = candidates.first(),
+            autoMatched = true,
+            candidates = candidates.take(8),
         )
         else -> SatelliteLookup.Found(candidates.first())
     }
@@ -213,16 +222,18 @@ object GetSatellitePassesTool : AiTool {
         parameters = toolSchema(
             JSONObject()
                 .put("satellite", stringProperty("卫星名称或 NORAD 编号，如 ISS、25544"))
+                .put("norad_id", integerProperty("NORAD 编号，优先于名称", 1, 999999))
                 .put("hours", integerProperty("预测窗口（小时）", 1, 72))
                 .put("limit", integerProperty("最多返回过境次数", 1, 6)),
-            required = listOf("satellite"),
+            required = emptyList(),
         ),
         category = ToolCategory.SATELLITE,
         longRunning = true,
     )
 
     override suspend fun execute(ctx: AiToolContext, args: JSONObject): ToolOutcome {
-        val ref = when (val lookup = resolveOrError(ctx, args)) {
+        val lookup = resolveOrError(ctx, args)
+        val ref = when (lookup) {
             is SatelliteLookup.Found -> lookup.ref
             is SatelliteLookup.Failed -> return lookup.outcome
         }
@@ -279,6 +290,21 @@ object GetSatellitePassesTool : AiTool {
         val inPass = passes.any { it.isCurrentlyVisible }
         val json = JSONObject().apply {
             put("satellite", ref.name)
+            if (lookup is SatelliteLookup.Found && lookup.autoMatched) {
+                put("auto_matched", true)
+                put(
+                    "candidates",
+                    JSONArray().apply {
+                        lookup.candidates.forEach { candidate ->
+                            put(
+                                JSONObject().put("name", candidate.name)
+                                    .put("norad", candidate.catalogNumber),
+                            )
+                        }
+                    },
+                )
+                put("hint", "名称有歧义，已按排序第一处理；需要其它卫星请传 norad_id")
+            }
             put("passes", array)
             if (inPass) {
                 put(
@@ -307,8 +333,10 @@ object GetSatelliteLiveTool : AiTool {
         title = "卫星实时追踪",
         description = "计算指定卫星当前相对你位置的方位、仰角、距离、星下点、多普勒与蚀状态。",
         parameters = toolSchema(
-            JSONObject().put("satellite", stringProperty("卫星名称或 NORAD 编号")),
-            required = listOf("satellite"),
+            JSONObject()
+                .put("satellite", stringProperty("卫星名称或 NORAD 编号"))
+                .put("norad_id", integerProperty("NORAD 编号，优先于名称", 1, 999999)),
+            required = emptyList(),
         ),
         category = ToolCategory.SATELLITE,
     )
@@ -377,8 +405,10 @@ object GetSatelliteTransmittersTool : AiTool {
         title = "转发器频率",
         description = "返回指定卫星的转发器列表：上行/下行频率、模式、是否倒置、活跃状态。",
         parameters = toolSchema(
-            JSONObject().put("satellite", stringProperty("卫星名称或 NORAD 编号")),
-            required = listOf("satellite"),
+            JSONObject()
+                .put("satellite", stringProperty("卫星名称或 NORAD 编号"))
+                .put("norad_id", integerProperty("NORAD 编号，优先于名称", 1, 999999)),
+            required = emptyList(),
         ),
         category = ToolCategory.SATELLITE,
     )
@@ -429,8 +459,10 @@ object GetAmsatStatusTool : AiTool {
         title = "AMSAT 状态",
         description = "查询卫星最近的 AMSAT 状态报告（Heard / Telemetry Only / Not Heard / Crew Active）。",
         parameters = toolSchema(
-            JSONObject().put("satellite", stringProperty("卫星名称或 NORAD 编号")),
-            required = listOf("satellite"),
+            JSONObject()
+                .put("satellite", stringProperty("卫星名称或 NORAD 编号"))
+                .put("norad_id", integerProperty("NORAD 编号，优先于名称", 1, 999999)),
+            required = emptyList(),
         ),
         category = ToolCategory.SATELLITE,
     )

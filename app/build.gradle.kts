@@ -27,6 +27,11 @@ val androidTargetCompatibility: JavaVersion by rootProject.extra
 val managerVersionCode: Int by rootProject.extra
 val managerVersionName: String by rootProject.extra
 
+// 构建版小版本号：仅 CI 构建版传入（-Phamkit.buildNumber=N），
+// 正式发布/本地构建不传，versionName 保持三位版本号不变。
+val buildNumber = providers.gradleProperty("hamkit.buildNumber").orNull?.toIntOrNull()?.takeIf { it > 0 }
+val effectiveVersionName = if (buildNumber != null) "$managerVersionName.$buildNumber" else managerVersionName
+
 // ── Release 签名：只认环境变量，不再静默回退 debug key ──────────────────────
 // debug keystore 的私钥是公开的，任何拿到它的人都能签出“同包名同签名”的 APK。
 // 缺少 release keystore/密码时，release 构建必须失败，而不是产出可被伪造的包。
@@ -53,7 +58,7 @@ android {
         minSdk = androidMinSdkVersion
         targetSdk = androidTargetSdkVersion
         versionCode = managerVersionCode
-        versionName = managerVersionName
+        versionName = effectiveVersionName
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
@@ -142,6 +147,8 @@ android {
                         "-Xmx2048m",
                         "-XX:+UseG1GC",
                         "-XX:MaxGCPauseMillis=200",
+                        // 勿在此重定向 -Duser.home：Robolectric 在 user.home 下建下载锁并读 ~/.m2，
+                        // CI 的 Robolectric SDK 缓存就在 ~/.m2；指向 gitignore 的目录会让 CI 上全部 Robolectric 用例失败
                     )
                 )
                 // 每个 fork 运行 N 个测试类后回收（防止内存泄漏累积）
@@ -212,7 +219,7 @@ androidComponents {
 }
 
 base {
-    archivesName.set("HamKit_${managerVersionName}_${managerVersionCode}")
+    archivesName.set("HamKit_${effectiveVersionName}_${managerVersionCode}")
 }
 
 kotlin {
@@ -297,6 +304,12 @@ dependencies {
     // WorkManager: 用于日程提醒的每日刷新周期任务
     implementation(libs.androidx.work.runtime.ktx)
 
+    // 小米穿戴开放能力（手环快应用互联）：本地 AAR，取自 open-vela 官方示例仓库
+    // packages_apps/wearable/interconnect_image_demo/android_program/libs/ 下的同名文件。
+    // 手环端快应用源码不在本仓库，见独立分支 wearable-app。
+    // 用本地文件依赖而不是 maven：该库没有公开发布坐标。
+    implementation(files("libs/xms-wearable-lib_1.4_release.aar"))
+
     // DataStore: 用于 CW 设置的持久化存储
     implementation(libs.androidx.datastore.preferences)
 
@@ -318,5 +331,4 @@ dependencies {
     androidTestImplementation(platform(libs.androidx.compose.bom))
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)
 }
-
 

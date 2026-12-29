@@ -3,9 +3,17 @@ package com.example.hamkit.ui.screen.satellite
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.delay
 import com.example.hamkit.data.satellite.LiveSatelliteTracker
 import com.example.hamkit.data.satellite.predict.TleElements
 import com.example.hamkit.ui.LocalMainViewModel
@@ -117,17 +125,47 @@ fun formatPassCountdown(aosTime: Instant?, losTime: Instant?, nowMillis: Long): 
     val los = losTime ?: return ""
     val now = nowMillis
     return when {
-        now < aos.toEpochMilli() -> "距 AOS ${formatDuration(aos.toEpochMilli() - now)}"
-        now < los.toEpochMilli() -> "在境 · 距 LOS ${formatDuration(los.toEpochMilli() - now)}"
+        now < aos.toEpochMilli() -> "距 AOS ${formatPassRemaining(aos.toEpochMilli() - now)}"
+        now < los.toEpochMilli() -> "在境 · 距 LOS ${formatPassRemaining(los.toEpochMilli() - now)}"
         else -> "过境已结束"
     }
 }
 
-private fun formatDuration(ms: Long): String {
-    val totalSeconds = (ms / 1000).coerceAtLeast(0)
-    val minutes = totalSeconds / 60
-    val seconds = totalSeconds % 60
-    return "%d:%02d".format(minutes, seconds)
+/**
+ * 注册实时过境推进：卫星相关页面 RESUMED 时开始，离开/切后台时停止。
+ *
+ * 多个页面同时存活时由 ViewModel 的引用计数保证只在最后一个页面离开后停止。
+ */
+@Composable
+fun rememberSatellitePassLiveUpdates() {
+    val mainViewModel = LocalMainViewModel.current
+    LifecycleResumeEffect(mainViewModel) {
+        mainViewModel.startLivePassUpdates()
+        onPauseOrDispose { mainViewModel.stopLivePassUpdates() }
+    }
+}
+
+/**
+ * 返回一个每秒（仅 RESUMED 时）更新的当前时间 State。
+ *
+ * 返回值是 State 而不是 Long：调用方应把它传给需要倒计时的子项（例如 LazyColumn
+ * 的行），由子项读取 value，避免整个页面每秒重组。页面内没有可见过境时传
+ * enabled=false 可完全停止计时。
+ */
+@Composable
+fun rememberLiveNowMillis(enabled: Boolean): State<Long> {
+    val now = remember { mutableLongStateOf(System.currentTimeMillis()) }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    LaunchedEffect(enabled, lifecycleOwner) {
+        if (!enabled) return@LaunchedEffect
+        lifecycleOwner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            while (true) {
+                now.longValue = System.currentTimeMillis()
+                delay(1_000L)
+            }
+        }
+    }
+    return now
 }
 
 /**

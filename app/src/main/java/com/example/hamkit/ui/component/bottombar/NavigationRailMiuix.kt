@@ -19,10 +19,11 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 fun NavigationRailMiuix(
     blurBackdrop: LayerBackdrop?,
     modifier: Modifier = Modifier,
+    aiEnabled: Boolean = false,
 ) {
     val mainState = LocalMainPagerState.current
 
-    val items = BottomBarDestination.entries.map { destination ->
+    val items = BottomBarDestination.items(aiEnabled).map { destination ->
         Pair(stringResource(destination.label), destination.icon)
     }
 

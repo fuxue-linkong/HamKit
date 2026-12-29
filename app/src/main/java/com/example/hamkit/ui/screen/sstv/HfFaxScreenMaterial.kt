@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -23,6 +24,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
@@ -47,6 +49,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.hamkit.ui.appViewModel
 import com.example.hamkit.ui.component.material.SwitchItem
 import com.example.hamkit.ui.viewmodel.HfFaxViewModel
+import com.example.hamkit.ui.theme.Radii
 
 /**
  * HF Fax（WEFAX）接收界面的 Material（Material 3）风格实现。
@@ -157,7 +160,7 @@ fun HfFaxScreenMaterial(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(FAX_IMAGE_VIEWPORT_HEIGHT)
-                                .clip(RoundedCornerShape(8.dp))
+                                .clip(RoundedCornerShape(Radii.Control))
                                 .background(Color.Black),
                         ) {
                             val bitmap = uiState.bitmap
@@ -251,6 +254,14 @@ fun HfFaxScreenMaterial(
                         modifier = Modifier.fillMaxWidth(),
                         enabled = !uiState.importing,
                     ) {
+                        if (uiState.importing) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(16.dp),
+                                strokeWidth = 2.dp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Spacer(Modifier.size(6.dp))
+                        }
                         Text(if (uiState.importing) "正在解码录音…" else "从录音解码（WAV / FLAC / MP3）")
                     }
                 }

@@ -104,6 +104,7 @@ import com.example.hamkit.ui.component.material.SegmentedSwitchItem
 import com.example.hamkit.ui.component.material.TonalCard
 import com.example.hamkit.ui.theme.ColorMode
 import com.example.hamkit.ui.theme.keyColorOptions
+import com.example.hamkit.ui.theme.Radii
 
 @Composable
 fun ColorPaletteScreenMaterial(
@@ -355,6 +356,29 @@ fun ColorPaletteScreenMaterial(
                             modifier = Modifier.fillMaxWidth()
                         )
                     }
+
+                    Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Text(
+                                stringResource(R.string.settings_background_alpha),
+                                style = MaterialTheme.typography.titleMedium,
+                            )
+                            Text(
+                                "${(uiState.backgroundAlpha * 100).toInt()}%",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Slider(
+                            value = uiState.backgroundAlpha,
+                            onValueChange = actions.onSetBackgroundAlpha,
+                            valueRange = 0.5f..1f,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
                 }
             }
 
@@ -472,7 +496,7 @@ private fun ThemePreviewCard(
                 .fillMaxWidth(0.4f)
                 .aspectRatio(screenRatio),
             color = colorScheme.background,
-            shape = RoundedCornerShape(20.dp),
+            shape = RoundedCornerShape(Radii.CardGroup),
             border = BorderStroke(1.dp, color = MaterialTheme.colorScheme.outlineVariant)
         ) {
             Column {
@@ -545,7 +569,7 @@ private fun ThemePreviewCard(
                         Box(
                             modifier = Modifier
                                 .size(20.dp)
-                                .clip(RoundedCornerShape(5.dp))
+                                .clip(RoundedCornerShape(Radii.Badge))
                                 .background(colorScheme.onSurfaceVariant.copy(alpha = 0.45f))
                         )
                     }
@@ -562,7 +586,7 @@ private fun PreviewBlock(
 ) {
     Box(
         modifier = modifier
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(Radii.Control))
             .background(color)
     )
 }
@@ -606,7 +630,7 @@ private fun ColorButtonMaterial(
             haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
             onClick()
         },
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(Radii.CardGroup),
         color = colorScheme.surfaceContainer,
         modifier = Modifier.size(72.dp)
     ) {

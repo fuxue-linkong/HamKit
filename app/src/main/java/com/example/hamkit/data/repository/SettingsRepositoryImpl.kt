@@ -21,6 +21,11 @@ class SettingsRepositoryImpl : SettingsRepository {
         get() = prefs.getBoolean("check_update", true)
         set(value) = prefs.edit { putBoolean("check_update", value) }
 
+    // 构建版更新默认关闭：需用户在设置页显式开启
+    override var allowBuildUpdates: Boolean
+        get() = prefs.getBoolean("allow_build_updates", false)
+        set(value) = prefs.edit { putBoolean("allow_build_updates", value) }
+
     override var themeMode: Int
         get() = prefs.getInt("color_mode", 0)
         set(value) = prefs.edit { putInt("color_mode", value) }
@@ -57,6 +62,14 @@ class SettingsRepositoryImpl : SettingsRepository {
         get() = prefs.getBoolean("enable_floating_bottom_bar_blur", true)
         set(value) = prefs.edit { putBoolean("enable_floating_bottom_bar_blur", value) }
 
+    override var motionScale: String
+        get() = prefs.getString("motion_scale", "STANDARD") ?: "STANDARD"
+        set(value) = prefs.edit { putString("motion_scale", value) }
+
+    override var backgroundAlpha: Float
+        get() = prefs.getFloat("background_alpha", 1f).coerceIn(0.5f, 1f)
+        set(value) = prefs.edit { putFloat("background_alpha", value.coerceIn(0.5f, 1f)) }
+
     override var pageScale: Float
         get() = prefs.getFloat("page_scale", 1.0f)
         set(value) = prefs.edit { putFloat("page_scale", value) }
@@ -64,4 +77,9 @@ class SettingsRepositoryImpl : SettingsRepository {
     override var customBackgroundUri: String
         get() = prefs.getString("custom_bg_uri", "") ?: ""
         set(value) = prefs.edit { putString("custom_bg_uri", value) }
+
+    // AI 助手默认关闭：新装/升级后导航栏只有首页、卫星、设置三页
+    override var aiAssistantEnabled: Boolean
+        get() = prefs.getBoolean("ai_assistant_enabled", false)
+        set(value) = prefs.edit { putBoolean("ai_assistant_enabled", value) }
 }

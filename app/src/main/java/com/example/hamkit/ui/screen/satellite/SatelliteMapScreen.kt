@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.runtime.Composable
@@ -33,6 +34,8 @@ import com.example.hamkit.data.satellite.SatelliteLiveInfo
 import com.example.hamkit.ui.LocalMainViewModel
 import com.example.hamkit.ui.UiMode
 import com.example.hamkit.ui.LocalUiMode
+import com.example.hamkit.ui.component.StatCell
+import com.example.hamkit.ui.component.StatEmphasis
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.basic.Icon
@@ -60,6 +63,7 @@ fun SatelliteMapScreen(catalogNumber: Int, onBack: () -> Unit = {}) {
 @Composable
 fun SatelliteMapMiuix(catalogNumber: Int, onBack: () -> Unit = {}) {
     val mainViewModel = LocalMainViewModel.current
+    rememberSatellitePassLiveUpdates()
     val locationState by mainViewModel.locationState
     val session = rememberSatelliteLiveSession(catalogNumber)
     val tracker = rememberSatelliteLiveTracker(catalogNumber)
@@ -129,11 +133,12 @@ fun SatelliteMapMiuix(catalogNumber: Int, onBack: () -> Unit = {}) {
                     .weight(1f)
             )
 
-            // 底部实时信息面板
+            // 底部实时信息面板（B5 整改：顶部 16dp 圆角，面板感更明确）
             Card(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 12.dp, vertical = 8.dp),
+                cornerRadius = 16.dp,
                 colors = CardDefaults.defaultColors(
                     color = colorScheme.surface.copy(alpha = 0.9f)
                 )
@@ -144,6 +149,13 @@ fun SatelliteMapMiuix(catalogNumber: Int, onBack: () -> Unit = {}) {
                         .padding(horizontal = 16.dp, vertical = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
+                    // B5 整改：倒计时（关键信息）提为第一行主视觉，指标行放第二行
+                    Text(
+                        text = formatPassCountdown(session.aosTime, session.losTime, nowMillis),
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = colorScheme.primary
+                    )
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween
@@ -165,11 +177,6 @@ fun SatelliteMapMiuix(catalogNumber: Int, onBack: () -> Unit = {}) {
                             value = liveInfo?.altitudeKm?.let { "%.0f km".format(it) } ?: "--"
                         )
                     }
-                    Text(
-                        text = formatPassCountdown(session.aosTime, session.losTime, nowMillis),
-                        fontSize = 12.sp,
-                        color = colorScheme.onSurfaceVariantSummary
-                    )
                 }
             }
         }
@@ -178,17 +185,10 @@ fun SatelliteMapMiuix(catalogNumber: Int, onBack: () -> Unit = {}) {
 
 @Composable
 private fun MapInfoTextMiuix(label: String, value: String) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(
-            text = value,
-            fontSize = 15.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = colorScheme.onSurface
-        )
-        Text(
-            text = label,
-            fontSize = 11.sp,
-            color = colorScheme.onSurfaceVariantSummary
-        )
-    }
+    StatCell(
+        label = label,
+        value = value,
+        emphasis = StatEmphasis.Inline,
+        alignment = Alignment.CenterHorizontally
+    )
 }

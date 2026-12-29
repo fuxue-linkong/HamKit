@@ -25,10 +25,12 @@ import com.example.hamkit.data.ai.AiHttp
 import com.example.hamkit.data.ai.AiKeyStore
 import com.example.hamkit.data.ai.AiModelProfile
 import com.example.hamkit.data.ai.AiProfileStore
+import com.example.hamkit.data.mcp.McpController
 import com.example.hamkit.data.ai.AiMessage
 import com.example.hamkit.data.ai.AiNetworkPolicy
 import com.example.hamkit.data.ai.AiPrompts
 import com.example.hamkit.data.ai.AiRequest
+import com.example.hamkit.data.ai.stripDsml
 import com.example.hamkit.data.ai.AiRole
 import com.example.hamkit.data.ai.AiSession
 import com.example.hamkit.data.ai.AiSessionSummary
@@ -67,6 +69,9 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 import java.util.UUID
+import com.example.hamkit.data.ai.AiHttp
+import com.example.hamkit.data.ai.modelVisionSupport
+import com.example.hamkit.data.ai.AiReasoningEffort
 
 /** 工具卡状态。 */
 enum class AiToolUiState { RUNNING, SUCCESS, ERROR }
@@ -95,6 +100,9 @@ data class AiChatMessageUi(
     val tools: List<AiToolUi> = emptyList(),
     val cards: List<AiCard> = emptyList(),
     val attachments: List<AiAttachment> = emptyList(),
+    /** 推理过程文本（OFF 时为空）。 */
+    val reasoning: String = "",
+    val reasoningDone: Boolean = false,
 )
 
 /** 对话页状态。 */
@@ -113,8 +121,10 @@ data class AiChatUiState(
     val sessions: List<AiSessionSummary> = emptyList(),
     /** 已配置的模型列表。 */
     val profiles: List<AiModelProfile> = emptyList(),
-    /** 当前使用的模型 id。 */
+    /** 当前使用的提供商（profile）id。 */
     val activeProfileId: String = AiModelProfile.DEFAULT_ID,
+    /** 当前使用的模型条目 id。 */
+    val activeModelId: String? = null,
     /** 等待用户确认的副作用操作。 */
     val pendingConfirm: AiConfirmRequest? = null,
 )
@@ -177,9 +187,11 @@ class AiAssistantViewModel(application: Application) : AndroidViewModel(applicat
 
     fun attachFacade(value: AiAppFacade) {
         facade = value
+        McpController.setFacade(getApplication(), value)
     }
 
     fun detachFacade() {
+        // 保留 MCP 已绑定的 facade，避免切到设置页后 tools/call 变成 not ready
         facade = null
     }
 
@@ -360,6 +372,7 @@ class AiAssistantViewModel(application: Application) : AndroidViewModel(applicat
                     hasKey = hasKey,
                     profiles = profiles,
                     activeProfileId = active.id,
+                    activeModelId = active.currentEntry?.id,
                 )
             }
         }
@@ -383,6 +396,35 @@ class AiAssistantViewModel(application: Application) : AndroidViewModel(applicat
                     hasKey = hasKey,
                     profiles = profiles,
                     activeProfileId = id,
+                    activeModelId = target.currentEntry?.id,
+                    error = null,
+                )
+            }
+        }
+    }
+
+    /** 切换到指定提供商的指定模型。 */
+    fun switchModel(profileId: String, modelId: String) {
+        if (_uiState.value.isStreaming) {
+            _uiState.update { it.copy(error = "生成中不能切换模型") }
+            return
+        }
+        viewModelScope.launch {
+            val legacy = withContext(Dispatchers.IO) { configStore.load() }
+            val profiles = withContext(Dispatchers.IO) { profileStore.list() }
+            val target = profiles.firstOrNull { it.id == profileId } ?: return@launch
+            val entry = target.models.firstOrNull { it.id == modelId } ?: return@launch
+            val updated = target.copy(selectedModelId = entry.id)
+            withContext(Dispatchers.IO) { profileStore.upsert(updated) }
+            val nextProfiles = profiles.map { if (it.id == updated.id) updated else it }
+            val hasKey = withContext(Dispatchers.IO) { keyStoreFor(updated.id).hasKey() }
+            _uiState.update {
+                it.copy(
+                    config = updated.applyTo(legacy),
+                    hasKey = hasKey,
+                    profiles = nextProfiles,
+                    activeProfileId = updated.id,
+                    activeModelId = entry.id,
                     error = null,
                 )
             }
@@ -409,6 +451,23 @@ class AiAssistantViewModel(application: Application) : AndroidViewModel(applicat
     fun send() {
         val state = _uiState.value
         if (state.isStreaming) return
+        val activeProfile = state.profiles.firstOrNull { it.id == state.activeProfileId }
+        val activeModelId = activeProfile?.currentModelId.orEmpty()
+        val hasImage = state.attachments.any {
+            it.kind == AiAttachmentKind.IMAGE && it.status == AiAttachmentStatus.READY
+        }
+        // 模型级「输入类型」优先；没设置时退回按模型名的启发式判断
+        val visionSupport = activeProfile?.currentEntry?.vision
+            ?: modelVisionSupport(activeModelId)
+        if (hasImage && visionSupport == false) {
+            _uiState.update {
+                it.copy(
+                    error = "当前模型不支持图片输入，请切换到视觉模型" +
+                        "（如 Qwen3-VL / GPT-4o / Claude / Gemini）或移除图片",
+                )
+            }
+            return
+        }
         val text = state.input.trim()
         if (text.isEmpty()) return
         val activeFacade = facade
@@ -476,7 +535,7 @@ class AiAssistantViewModel(application: Application) : AndroidViewModel(applicat
 
     fun stop() {
         streamJob?.cancel()
-        // 阻塞读不会随协程取消中断，必须显式取消 OkHttp 请求（自 miuix 39d1df65 移植）
+        // 阻塞读不会随协程取消中断，必须显式取消 OkHttp 请求
         AiHttp.cancelActive()
         streamJob = null
         // 立即把按钮从「停止」切回「发送」，finally 里还会做一次收尾
@@ -580,6 +639,7 @@ class AiAssistantViewModel(application: Application) : AndroidViewModel(applicat
                 sessions = sessions,
                 profiles = profileStore.list(),
                 activeProfileId = profile.id,
+                activeModelId = profile.currentEntry?.id,
             )
         }
     }
@@ -635,6 +695,7 @@ class AiAssistantViewModel(application: Application) : AndroidViewModel(applicat
         var lastStop: AiStopReason? = null
         var textDeltaCount = 0
         val finalText = StringBuilder()
+        val finalReasoning = StringBuilder()
 
         var cancelled = false
         val toolCache = java.util.concurrent.ConcurrentHashMap<String, ToolOutcome>()
@@ -650,17 +711,25 @@ class AiAssistantViewModel(application: Application) : AndroidViewModel(applicat
                     errorText = result.error
                     break
                 }
-                if (result.text.isNotBlank()) finalText.append(result.text)
+                if (result.text.isNotBlank()) finalText.append(stripDsml(result.text))
+                if (result.stop == AiStopReason.MAX_TOKENS && result.error == null) {
+                    finalText.append("\n\n> ⚠️ 输出达到长度上限，回复「继续」可接着生成")
+                }
+                if (result.reasoning.isNotBlank()) {
+                    finalReasoning.append(result.reasoning)
+                    updateStreamingReasoning(finalReasoning.toString())
+                }
                 if (result.toolCalls.isEmpty()) break
 
+                val calls = dedupeToolCalls(result.toolCalls)
                 conversation += AiMessage(
                     AiRole.ASSISTANT,
                     buildList {
-                        if (result.text.isNotBlank()) add(AiBlock.Text(result.text))
-                        result.toolCalls.forEach { add(AiBlock.ToolCall(it.id, it.name, it.argsJson)) }
+                        if (result.text.isNotBlank()) add(AiBlock.Text(stripDsml(result.text)))
+                        calls.forEach { add(AiBlock.ToolCall(it.id, it.name, it.argsJson)) }
                     },
                 )
-                registerToolsInUi(result.toolCalls)
+                registerToolsInUi(calls)
 
                 val toolResults = mutableListOf<AiBlock.ToolResult>()
                 // 同一轮内多个只读工具并行；副作用/导航保持串行
@@ -680,14 +749,14 @@ class AiAssistantViewModel(application: Application) : AndroidViewModel(applicat
                     return call to outcome
                 }
                 val outcomes = if (
-                    result.toolCalls.size > 1 &&
-                    result.toolCalls.all { registry.find(it.name)?.spec?.risk == ToolRisk.READ_ONLY }
+                    calls.size > 1 &&
+                    calls.all { registry.find(it.name)?.spec?.risk == ToolRisk.READ_ONLY }
                 ) {
                     coroutineScope {
-                        result.toolCalls.map { call -> async { runCall(call) } }.awaitAll()
+                        calls.map { call -> async { runCall(call) } }.awaitAll()
                     }
                 } else {
-                    result.toolCalls.map { runCall(it) }
+                    calls.map { runCall(it) }
                 }
                 outcomes.forEach { (call, outcome) ->
                     toolResults += AiBlock.ToolResult(
@@ -772,6 +841,7 @@ class AiAssistantViewModel(application: Application) : AndroidViewModel(applicat
         val stop: AiStopReason?,
         val error: String?,
         val textDeltaCount: Int,
+        val reasoning: String = "",
     )
 
     /** 单轮流式请求：聚合文本与工具参数。 */
@@ -785,8 +855,10 @@ class AiAssistantViewModel(application: Application) : AndroidViewModel(applicat
             system = _uiState.value.config.systemPrompt.ifBlank { AiPrompts.DEFAULT_SYSTEM_PROMPT },
             messages = messages,
             tools = tools,
+            reasoningEffort = config.reasoningEffort,
         )
         val text = StringBuilder()
+        val reasoning = StringBuilder()
         val calls = LinkedHashMap<Int, PendingCall>()
         var usage: AiUsage? = null
         var stop: AiStopReason? = null
@@ -821,7 +893,7 @@ class AiAssistantViewModel(application: Application) : AndroidViewModel(applicat
                     is AiEvent.Usage -> usage = AiUsage(event.input, event.output)
                     is AiEvent.Finished -> stop = event.stop
                     is AiEvent.Failed -> error = humanize(event.error)
-                    is AiEvent.ReasoningDelta -> Unit
+                    is AiEvent.ReasoningDelta -> reasoning.append(event.text)
                 }
             }
         } catch (ce: CancellationException) {
@@ -839,7 +911,15 @@ class AiAssistantViewModel(application: Application) : AndroidViewModel(applicat
                     argsJson = it.args.toString().ifBlank { "{}" },
                 )
             }
-        return StreamResult(text.toString(), toolCalls, usage, stop, error, deltaCount)
+        return StreamResult(
+            text.toString(),
+            toolCalls,
+            usage,
+            stop,
+            error,
+            deltaCount,
+            reasoning.toString(),
+        )
     }
 
     private suspend fun executeTool(activeFacade: AiAppFacade, call: AiToolCall): ToolOutcome {
@@ -863,11 +943,59 @@ class AiAssistantViewModel(application: Application) : AndroidViewModel(applicat
 
     // ── UI 状态同步 ─────────────────────────────────────────────────────────
 
+    /** 服务商可能返回空/重复的 tool_call id；统一补成唯一 id，避免工具卡互相覆盖。 */
+    private fun dedupeToolCalls(calls: List<AiToolCall>): List<AiToolCall> {
+        val seen = mutableSetOf<String>()
+        return calls.mapIndexed { index, call ->
+            val id = call.id.takeIf { it.isNotBlank() && seen.add(it) }
+                ?: "call_${index}_${call.name}"
+            if (id == call.id) call else call.copy(id = id)
+        }
+    }
+
+    private fun updateStreamingReasoning(value: String) {
+        _uiState.update { state ->
+            state.copy(
+                messages = state.messages.map { message ->
+                    if (message.isStreaming) message.copy(reasoning = value) else message
+                },
+            )
+        }
+    }
+
+    /** 切换推理等级（OFF/LOW/MEDIUM/HIGH）并持久化。 */
+    fun setReasoningEffort(effort: AiReasoningEffort) {
+        _uiState.update { it.copy(config = it.config.copy(reasoningEffort = effort)) }
+        configStore.save(_uiState.value.config)
+        // 模型条目显式设置过推理等级时同步更新，否则下次 applyTo 会把这次选择覆盖回去
+        syncReasoningEffortToEntry(effort)
+    }
+
+    private fun syncReasoningEffortToEntry(effort: AiReasoningEffort) {
+        val state = _uiState.value
+        val profile = state.profiles.firstOrNull { it.id == state.activeProfileId } ?: return
+        val entry = profile.currentEntry ?: return
+        if (entry.reasoningEffort == null) return
+        val updated = profile.copy(
+            models = profile.models.map { item ->
+                if (item.id == entry.id) item.copy(reasoningEffort = effort) else item
+            },
+        )
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) { profileStore.upsert(updated) }
+            _uiState.update { current ->
+                current.copy(
+                    profiles = current.profiles.map { p -> if (p.id == updated.id) updated else p },
+                )
+            }
+        }
+    }
+
     private fun updateStreamingText(value: String) {
         _uiState.update { state ->
             state.copy(
                 messages = state.messages.map { message ->
-                    if (message.isStreaming) message.copy(text = value) else message
+                    if (message.isStreaming) message.copy(text = stripDsml(value)) else message
                 },
             )
         }
@@ -951,7 +1079,8 @@ class AiAssistantViewModel(application: Application) : AndroidViewModel(applicat
                 messages = state.messages.map { message ->
                     if (!message.isStreaming) return@map message
                     message.copy(
-                        text = text,
+                        text = stripDsml(text),
+                        reasoningDone = true,
                         isStreaming = false,
                         error = error,
                         elapsedMs = elapsedMs,
@@ -987,7 +1116,10 @@ class AiAssistantViewModel(application: Application) : AndroidViewModel(applicat
                 }
 
                 AiAttachmentKind.IMAGE -> {
-                    append("\n\n[图片附件：${attachment.name}]已作为图像输入。")
+                    append(
+                        "\n\n[图片附件：${attachment.name}]已作为图像输入，" +
+                            "请直接识别图片内容；看不清时说明，不要编造。",
+                    )
                 }
 
                 AiAttachmentKind.AUDIO -> {
@@ -1018,6 +1150,7 @@ class AiAssistantViewModel(application: Application) : AndroidViewModel(applicat
         AiErrorKind.TIMEOUT -> str(R.string.ai_err_timeout)
         AiErrorKind.PARSE -> str(R.string.ai_err_parse, error.message)
         AiErrorKind.NO_CONFIG -> error.message
+        AiErrorKind.SSL -> str(R.string.ai_err_ssl)
     }
 
     private fun AiChatMessageUi.toRecord(usage: AiUsage?): AiChatMessage = AiChatMessage(
@@ -1025,6 +1158,7 @@ class AiAssistantViewModel(application: Application) : AndroidViewModel(applicat
         role = role,
         text = text,
         createdAt = System.currentTimeMillis(),
+        reasoning = reasoning.takeIf { it.isNotBlank() },
         usage = usage,
         elapsedMs = elapsedMs,
         error = error,
@@ -1043,6 +1177,8 @@ class AiAssistantViewModel(application: Application) : AndroidViewModel(applicat
         id = id,
         role = role,
         text = text,
+        reasoning = reasoning.orEmpty(),
+        reasoningDone = true,
         error = error,
         elapsedMs = elapsedMs,
         tools = tools.map { tool ->
@@ -1061,7 +1197,7 @@ class AiAssistantViewModel(application: Application) : AndroidViewModel(applicat
     private companion object {
         const val STREAM_FLUSH_INTERVAL_MS = 48L
         const val MAX_CONTEXT_MESSAGES = 24
-        const val MAX_TOOL_ROUNDS = 4
+        const val MAX_TOOL_ROUNDS = 6
 
         const val MAX_ATTACHMENTS = 5
         const val MAX_ATTACHMENT_TEXT_CHARS = 8_000

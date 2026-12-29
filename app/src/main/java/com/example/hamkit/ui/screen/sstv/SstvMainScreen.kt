@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.add
@@ -66,6 +67,7 @@ import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.BasicComponentDefaults
 import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
+import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.IconButton
@@ -79,6 +81,7 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
+import com.example.hamkit.ui.theme.Radii
 
 /**
  * SSTV 主界面：实时接收、离线导入、盲扫候选、信号质量、发射/图库入口。
@@ -353,6 +356,13 @@ fun SstvMainScreenMiuix(
                             // 导入期间禁用而不是换配色：换配色仍可点，重复导入会被 ViewModel 静默忽略
                             enabled = !uiState.importing,
                         ) {
+                            if (uiState.importing) {
+                                InfiniteProgressIndicator(
+                                    modifier = Modifier.size(16.dp),
+                                    color = colorScheme.onSurfaceSecondary
+                                )
+                                Spacer(Modifier.size(6.dp))
+                            }
                             Text(if (uiState.importing) "导入中…" else "导入录音")
                         }
                         Button(
@@ -488,7 +498,7 @@ fun SstvMainScreenMiuix(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(120.dp)
-                                .clip(RoundedCornerShape(8.dp))
+                                .clip(RoundedCornerShape(Radii.Control))
                                 .background(Color(0xFF101014)),
                             contentAlignment = Alignment.Center,
                         ) {
@@ -699,7 +709,7 @@ internal fun SstvPreview(
         modifier = modifier
             .fillMaxWidth()
             .aspectRatio(aspect)
-            .clip(RoundedCornerShape(8.dp))
+            .clip(RoundedCornerShape(Radii.Control))
             .background(Color.Black),
         contentAlignment = Alignment.Center,
     ) {

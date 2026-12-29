@@ -10,10 +10,12 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
@@ -22,17 +24,23 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -141,10 +149,31 @@ private fun SatelliteFilterContentMiuix(
             }
         }
 
-        // 工作模式
+        // 工作模式（C3 整改：60+ 模式加搜索过滤 + 已选计数）
         item {
+            var modeQuery by remember { mutableStateOf("") }
             MiuixFilterSectionCard(title = stringResource(R.string.filter_mode_section)) {
-                modeOptions.forEach { (value, label) ->
+                top.yukonga.miuix.kmp.basic.TextField(
+                    value = modeQuery,
+                    onValueChange = { modeQuery = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = stringResource(R.string.filter_mode_search),
+                    singleLine = true,
+                )
+                if (filter.modes.isNotEmpty()) {
+                    Spacer(Modifier.height(4.dp))
+                    MiuixText(
+                        text = "已选 ${filter.modes.size} 项",
+                        fontSize = 11.sp,
+                        color = colorScheme.primary,
+                    )
+                }
+                val visibleModes = if (modeQuery.isBlank()) {
+                    modeOptions
+                } else {
+                    modeOptions.filter { it.second.contains(modeQuery, ignoreCase = true) }
+                }
+                visibleModes.forEach { (value, label) ->
                     val selected = value in filter.modes
                     MiuixFilterSelectableRow(
                         label = label,
@@ -153,6 +182,14 @@ private fun SatelliteFilterContentMiuix(
                             val newModes = if (selected) filter.modes - value else filter.modes + value
                             onFilterChange(filter.copy(modes = newModes))
                         }
+                    )
+                }
+                if (visibleModes.isEmpty()) {
+                    MiuixText(
+                        text = stringResource(R.string.filter_mode_no_match),
+                        fontSize = 12.sp,
+                        color = colorScheme.onSurfaceVariantSummary,
+                        modifier = Modifier.padding(vertical = 8.dp),
                     )
                 }
             }
@@ -234,7 +271,9 @@ private fun MiuixFilterSelectableRow(label: String, selected: Boolean, onClick: 
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
+            // A12 整改：48dp 最小触控区 + 语义化 Role（对齐 MiuixCheckRow 范式）
+            .heightIn(min = 48.dp)
+            .toggleable(value = selected, role = Role.Checkbox, onValueChange = { onClick() })
             .padding(vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
@@ -245,22 +284,11 @@ private fun MiuixFilterSelectableRow(label: String, selected: Boolean, onClick: 
             fontSize = 14.sp,
             color = colorScheme.onSurface
         )
-        Box(
-            modifier = Modifier
-                .size(20.dp)
-                .clip(RoundedCornerShape(4.dp))
-                .background(if (selected) colorScheme.primary else colorScheme.onSurfaceVariantSummary.copy(alpha = 0.3f)),
-            contentAlignment = Alignment.Center
-        ) {
-            if (selected) {
-                MiuixText(
-                    text = "✓",
-                    fontSize = 13.sp,
-                    color = colorScheme.onPrimary,
-                    fontWeight = FontWeight.Bold
-                )
-            }
-        }
+        // A11 整改：自绘 ✓ 方框换 miuix Checkbox（库组件自带语义与主题适配）
+        top.yukonga.miuix.kmp.basic.Checkbox(
+            state = if (selected) ToggleableState.On else ToggleableState.Off,
+            onClick = null, // 语义上移到行级 toggleable
+        )
     }
 }
 
@@ -269,7 +297,9 @@ private fun MiuixFilterSwitchRow(label: String, checked: Boolean, onClick: () ->
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
+            // A12 整改：48dp 最小触控区 + 语义化 Role（对齐 MiuixCheckRow 范式）
+            .heightIn(min = 48.dp)
+            .toggleable(value = checked, role = Role.Switch, onValueChange = { onClick() })
             .padding(vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
@@ -279,22 +309,11 @@ private fun MiuixFilterSwitchRow(label: String, checked: Boolean, onClick: () ->
             fontSize = 14.sp,
             color = colorScheme.onSurface
         )
-        Box(
-            modifier = Modifier
-                .size(width = 40.dp, height = 22.dp)
-                .clip(RoundedCornerShape(11.dp))
-                .background(if (checked) colorScheme.primary else colorScheme.onSurfaceVariantSummary.copy(alpha = 0.3f)),
-            contentAlignment = Alignment.CenterStart
-        ) {
-            Box(
-                modifier = Modifier
-                    .padding(start = 2.dp)
-                    .size(18.dp)
-                    .clip(CircleShape)
-                    .background(Color.White)
-                    .then(if (checked) Modifier.offset(x = 18.dp) else Modifier)
-            )
-        }
+        // A10 整改：自绘 Box 开关（40×22dp、无动画、纯白滑块）换 miuix 库 Switch
+        top.yukonga.miuix.kmp.basic.Switch(
+            checked = checked,
+            onCheckedChange = null, // 语义上移到行级 toggleable
+        )
     }
 }
 
@@ -345,10 +364,31 @@ private fun SatelliteFilterContentMaterial(
             }
         }
 
-        // 工作模式
+        // 工作模式（C3 整改：搜索过滤 + 已选计数，与 Miuix 版一致）
         item {
+            var modeQuery by remember { mutableStateOf("") }
             MaterialFilterSectionCard(title = stringResource(R.string.filter_mode_section)) {
-                modeOptions.forEach { (value, label) ->
+                OutlinedTextField(
+                    value = modeQuery,
+                    onValueChange = { modeQuery = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    placeholder = { Text(stringResource(R.string.filter_mode_search)) },
+                )
+                if (filter.modes.isNotEmpty()) {
+                    Text(
+                        text = "已选 ${filter.modes.size} 项",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(top = 4.dp),
+                    )
+                }
+                val visibleModes = if (modeQuery.isBlank()) {
+                    modeOptions
+                } else {
+                    modeOptions.filter { it.second.contains(modeQuery, ignoreCase = true) }
+                }
+                visibleModes.forEach { (value, label) ->
                     val selected = value in filter.modes
                     FilterCheckRowMaterial(
                         label = label,
@@ -357,6 +397,14 @@ private fun SatelliteFilterContentMaterial(
                             val newModes = if (selected) filter.modes - value else filter.modes + value
                             onFilterChange(filter.copy(modes = newModes))
                         }
+                    )
+                }
+                if (visibleModes.isEmpty()) {
+                    Text(
+                        text = stringResource(R.string.filter_mode_no_match),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(vertical = 8.dp),
                     )
                 }
             }
@@ -438,8 +486,9 @@ private fun FilterCheckRowMaterial(label: String, checked: Boolean, onToggle: ()
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onToggle)
-            .padding(vertical = 4.dp),
+            // 触控区专项：48dp 最小触控区 + Checkbox 语义（与 Miuix 版同范式）
+            .heightIn(min = 48.dp)
+            .toggleable(value = checked, role = Role.Checkbox, onValueChange = { onToggle() }),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
@@ -451,7 +500,7 @@ private fun FilterCheckRowMaterial(label: String, checked: Boolean, onToggle: ()
         )
         Checkbox(
             checked = checked,
-            onCheckedChange = { onToggle() },
+            onCheckedChange = null, // 语义已上移到行级 toggleable，避免双重触发
             colors = CheckboxDefaults.colors(
                 checkedColor = MaterialTheme.colorScheme.primary
             )
@@ -464,8 +513,9 @@ private fun FilterSwitchRowMaterial(label: String, checked: Boolean, onToggle: (
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onToggle)
-            .padding(vertical = 4.dp),
+            // 触控区专项：48dp 最小触控区 + Switch 语义
+            .heightIn(min = 48.dp)
+            .toggleable(value = checked, role = Role.Switch, onValueChange = { onToggle() }),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
@@ -476,7 +526,7 @@ private fun FilterSwitchRowMaterial(label: String, checked: Boolean, onToggle: (
         )
         Switch(
             checked = checked,
-            onCheckedChange = { onToggle() },
+            onCheckedChange = null, // 语义已上移到行级 toggleable
             colors = SwitchDefaults.colors(
                 checkedTrackColor = MaterialTheme.colorScheme.primary
             )

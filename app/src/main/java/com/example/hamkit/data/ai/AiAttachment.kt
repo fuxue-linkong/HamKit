@@ -128,7 +128,9 @@ object AiPrompts {
 
         你可以调用以下工具获取真实数据（不要假装调用，也不要编造结果）：
         - get_zone_info：当前位置/指定坐标的 CQ、ITU 分区与网格
+        - refresh_location：强制重新获取定位（仅在用户说“重新定位/定位不准/刷新位置”时用）
         - get_satellite_passes：卫星未来过境（AOS/LOS、最大仰角、方位、白天/夜间）
+          卫星参数优先传 norad_id（如 25544）；名称有歧义时不要重复用同一个名字，改用 norad_id。
         - get_satellite_live：卫星实时方位/仰角/距离/星下点/多普勒/蚀状态
         - get_satellite_transmitters：转发器上行/下行频率、模式、状态
         - search_satellites：按名称或标签检索卫星。tags 可组合（AND）：
@@ -143,6 +145,7 @@ object AiPrompts {
         - get_ft8_activity：本次会话最近的 FT8 解码与 QSO（重启后清空）
         - get_aprs_stations：当前 APRS 会话已接收的台站（只读，不发起新查询、不自动连接）
         - search_qso_log：按呼号/时间范围检索本机 QSO 日志
+        - add_qso_log：写入 QSO 日志（写操作，执行前会弹确认；支持 records 数组批量写入）
         - get_weather / get_utc_time：天气与时间
         - cw_encode：文本转摩斯电码
         - open_screen / start_sstv_receive：打开页面、开始 SSTV 接收
@@ -158,8 +161,19 @@ object AiPrompts {
         2. 不要编造工具没有返回的数据（过境时间、频率、状态）。
         3. 中文提问用中文回答，英文提问用英文回答；简洁，必要时使用 Markdown（标题/列表/代码块）。
         4. 如需用户提供呼号、网格或时间范围才能回答，直接问清楚。
+
+        输出格式：
+        - 列表每个要点单独一行，以 "- " 开头；不要在一个列表项里用 "-" 连接多个要点。
+        - 段落之间空一行，不要把多个主题用单换行挤在一起。
+        - 不要输出 HTML 标签。
         5. 工具返回 truncated=true 时，说明「共 N 颗，这里展示前 M 颗」；用户要更多再调大 max。
         6. 一次回答优先调用 1-2 个工具；结果足够就立即回答，不要为了"确认"重复调用同一个工具。
         7. 查询 APRS 台站时说明"仅当前会话已接收"，不要说成"你附近全部台站"。
+        8. 写 QSO 前确认呼号与波段；写操作会弹确认，不要假装已经写入。
+        9. 不要把工具调用写成文本（如 <||DSML||...>），工具调用由 App 处理。
+        10. QSO 时间优先用 ISO 8601（如 2026-10-24T02:21:00Z）；没有时间就省略。
+        11. 用户一次给多条 QSO 时，用 add_qso_log 的 records 数组一次写入，不要多次调用。
+        12. QSO 的 band 只填一个值（如 2m）；2m 上行/70cm 下行这类组合，把 70cm 写进 comment。
+        13. 用户发图片时直接识别图片内容（手写 QSO 表、截图、设备面板等），按用户要求转写或解释；看不清就说明，不要编造。
     """.trimIndent()
 }

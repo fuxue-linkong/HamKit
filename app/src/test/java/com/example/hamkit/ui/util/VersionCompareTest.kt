@@ -1,6 +1,7 @@
 package com.example.hamkit.ui.util
 
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -76,5 +77,31 @@ class VersionCompareTest {
         assertFalse(isNewerVersion("", "2.1.2"))
         assertFalse(isNewerVersion("abc", "2.1.2"))
         assertFalse(isNewerVersion("2.1.3", ""))
+    }
+
+    @Test
+    fun `build version is newer than its base release`() {
+        assertTrue(isNewerVersion("4.1.0.21", "4.1.0"))
+        assertFalse(isNewerVersion("4.1.0", "4.1.0.21"))
+    }
+
+    @Test
+    fun `higher build number is newer`() {
+        assertTrue(isNewerVersion("4.1.0.22", "4.1.0.21"))
+        assertFalse(isNewerVersion("4.1.0.21", "4.1.0.22"))
+        assertFalse(isNewerVersion("4.1.0.21", "4.1.0.21"))
+    }
+
+    @Test
+    fun `base version bump outranks build number`() {
+        assertTrue(isNewerVersion("4.2.0", "4.1.0.99"))
+        assertTrue(isNewerVersion("4.2.0.1", "4.1.0.99"))
+        assertFalse(isNewerVersion("4.1.0.99", "4.2.0"))
+    }
+
+    @Test
+    fun `compareVersionNames returns null for unparsable input`() {
+        assertTrue(compareVersionNames("4.1.0.21", "4.1.0.20")!! > 0)
+        assertNull(compareVersionNames("abc", "4.1.0"))
     }
 }

@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import android.os.PowerManager
 import android.provider.Settings
 import androidx.core.content.ContextCompat
 import androidx.core.content.PermissionChecker
@@ -66,6 +67,30 @@ class PermissionManager(context: Context) {
             data = Uri.fromParts("package", appContext.packageName, null)
         }
 
+    /**
+     * 是否已忽略电池优化（M 以上需要检查；M 以下无 Doze 限制，视为已满足）。
+     * 忽略电池优化能显著降低国产 ROM 在后台抑制过境闹钟的概率。
+     */
+    fun isIgnoringBatteryOptimizations(): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return true
+        val powerManager = appContext.getSystemService(Context.POWER_SERVICE) as PowerManager
+        return powerManager.isIgnoringBatteryOptimizations(appContext.packageName)
+    }
+
+    /**
+     * 跳转申请忽略电池优化。
+     * 优先直接弹出系统确认框；少数 ROM 没有该 Activity 时回退到系统电池优化列表。
+     */
+    fun batteryOptimizationSettingsIntent(): Intent {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            val direct = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
+                data = Uri.parse("package:${appContext.packageName}")
+            }
+            if (direct.resolveActivity(appContext.packageManager) != null) return direct
+        }
+        return Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
+    }
+
     fun locationSettingsIntent(): Intent =
         Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
             data = Uri.fromParts("package", appContext.packageName, null)
@@ -88,6 +113,7 @@ class PermissionManager(context: Context) {
         } else {
             true
         },
+        batteryUnrestricted = isIgnoringBatteryOptimizations(),
         microphone = hasPermission(Manifest.permission.RECORD_AUDIO),
     )
 

@@ -22,9 +22,9 @@ import com.example.hamkit.ui.theme.ColorMode
 import com.example.hamkit.ui.util.ApkVerifier
 import com.example.hamkit.ui.util.LatestVersionInfo
 import com.example.hamkit.ui.util.checkNewVersion
+import com.example.hamkit.ui.util.compareVersionNames
 import com.example.hamkit.ui.util.downloadApk
 import com.example.hamkit.ui.util.isAllowedUpdateUrl
-import com.example.hamkit.ui.util.isNewerVersion
 import java.io.File
 
 class SettingsViewModel(
@@ -41,11 +41,14 @@ class SettingsViewModel(
     fun refresh() {
         viewModelScope.launch {
             val checkUpdate = repo.checkUpdate
+            val allowBuildUpdates = repo.allowBuildUpdates
             val themeMode = repo.themeMode
             val miuixMonet = repo.miuixMonet
             val keyColor = repo.keyColor
             val enablePredictiveBack = repo.enablePredictiveBack
             val enableBlur = repo.enableBlur
+            val backgroundAlpha = repo.backgroundAlpha
+            val motionScale = repo.motionScale
             val enableFloatingBottomBar = repo.enableFloatingBottomBar
             val enableFloatingBottomBarBlur = repo.enableFloatingBottomBarBlur
             val pageScale = repo.pageScale
@@ -53,30 +56,54 @@ class SettingsViewModel(
             val colorSpec = repo.colorSpec
             val uiMode = repo.uiMode
             val customBackgroundUri = repo.customBackgroundUri
+            val aiAssistantEnabled = repo.aiAssistantEnabled
 
             _uiState.update {
                 it.copy(
                     uiMode = uiMode,
                     checkUpdate = checkUpdate,
+                    allowBuildUpdates = allowBuildUpdates,
                     themeMode = themeMode,
                     miuixMonet = miuixMonet,
                     keyColor = keyColor,
                     enablePredictiveBack = enablePredictiveBack,
                     enableBlur = enableBlur,
+                    backgroundAlpha = backgroundAlpha,
+                    motionScale = motionScale,
                     enableFloatingBottomBar = enableFloatingBottomBar,
                     enableFloatingBottomBarBlur = enableFloatingBottomBarBlur,
                     pageScale = pageScale,
                     colorStyle = colorStyle,
                     colorSpec = colorSpec,
                     customBackgroundUri = customBackgroundUri,
+                    aiAssistantEnabled = aiAssistantEnabled,
                 )
             }
         }
     }
 
+    /** 开关 AI 助手：导航栏页签数量随之变化，由 MainActivity 的 listener 感知。 */
+    fun setAiAssistantEnabled(enabled: Boolean) {
+        repo.aiAssistantEnabled = enabled
+        _uiState.update { it.copy(aiAssistantEnabled = enabled) }
+    }
+
     fun setCheckUpdate(enabled: Boolean) {
         repo.checkUpdate = enabled
         _uiState.update { it.copy(checkUpdate = enabled) }
+    }
+
+    /** 开关“接收构建版”：切换后清掉旧检查结果，开启时立即按新渠道检查一次。 */
+    fun setAllowBuildUpdates(enabled: Boolean) {
+        repo.allowBuildUpdates = enabled
+        _uiState.update { it.copy(allowBuildUpdates = enabled) }
+        if (_uiState.value.updateAvailable || _uiState.value.latestVersionInfo.versionName.isNotEmpty()) {
+            clearUpdateResult()
+        }
+        // 仅自动检查开启时立即检查，避免自动更新关闭时仍弹出更新框
+        if (enabled && _uiState.value.checkUpdate) {
+            checkUpdateNow(force = true)
+        }
     }
 
     fun setUiMode(mode: String) {
@@ -158,6 +185,17 @@ class SettingsViewModel(
         _uiState.update { it.copy(enablePredictiveBack = enabled) }
     }
 
+    fun setMotionScale(value: String) {
+        repo.motionScale = value
+        _uiState.update { it.copy(motionScale = value) }
+    }
+
+    fun setBackgroundAlpha(value: Float) {
+        val v = value.coerceIn(0.5f, 1f)
+        repo.backgroundAlpha = v
+        _uiState.update { it.copy(backgroundAlpha = v) }
+    }
+
     fun setEnableBlur(enabled: Boolean) {
         repo.enableBlur = enabled
         _uiState.update { it.copy(enableBlur = enabled) }
@@ -220,14 +258,23 @@ class SettingsViewModel(
         updatePrefs.edit { putLong("last_update_check_time", System.currentTimeMillis()) }
         _uiState.update { it.copy(updateChecking = true, updateError = false, updateErrorMessage = "") }
         viewModelScope.launch {
-            val info = withContext(kotlinx.coroutines.Dispatchers.IO) { checkNewVersion() }
-            val hasUpdate = if (info.versionCode > 0) {
-                info.versionCode > BuildConfig.VERSION_CODE
-            } else {
-                // versionCode 提取失败（手工发布的 release 可能不含 Version 行）
-                // 回退到语义化版本名比较，避免误报"已是最新版本"
-                isNewerVersion(info.versionName, BuildConfig.VERSION_NAME)
-            } && info.downloadUrl.isNotEmpty()
+            val allowBuild = repo.allowBuildUpdates
+            val info = withContext(kotlinx.coroutines.Dispatchers.IO) { checkNewVersion(allowBuild) }
+            // 请求期间用户关闭了构建版开关：丢弃可能已经查到的构建版结果
+            if (info.isBuildVersion && !repo.allowBuildUpdates) {
+                _uiState.update {
+                    it.copy(
+                        updateChecking = false,
+                        latestVersionInfo = LatestVersionInfo(),
+                        updateAvailable = false,
+                        updateError = false,
+                        updateErrorMessage = "",
+                        downloadProgress = -1,
+                    )
+                }
+                return@launch
+            }
+            val hasUpdate = isUpdateAvailable(info)
             _uiState.update {
                 it.copy(
                     updateChecking = false,
@@ -238,6 +285,24 @@ class SettingsViewModel(
                     downloadProgress = -1,
                 )
             }
+        }
+    }
+
+    /**
+     * 判断检查结果是否比当前版本更新。
+     *
+     * 优先按版本名比较（支持构建版第 4 位小版本号）；
+     * 手工发布导致版本名无法解析时，回退到 versionCode 比较。
+     */
+    private fun isUpdateAvailable(info: LatestVersionInfo): Boolean {
+        if (info.downloadUrl.isEmpty()) return false
+        val compared = compareVersionNames(info.versionName, BuildConfig.VERSION_NAME)
+        return when {
+            compared == null -> info.versionCode > BuildConfig.VERSION_CODE
+            compared > 0 -> true
+            // 版本名相同但 versionCode 增加（手工补发）仍视为更新
+            compared == 0 -> info.versionCode > BuildConfig.VERSION_CODE
+            else -> false
         }
     }
 
@@ -265,7 +330,9 @@ class SettingsViewModel(
             it.copy(downloadProgress = 0, updateError = false, updateErrorMessage = "")
         }
         viewModelScope.launch {
-            val destFile = File(radioApp.cacheDir, "update_${info.versionCode}.apk")
+            // 构建版共用基础 versionCode，缓存文件名带上完整版本名避免相互覆盖
+            val safeVersionName = info.versionName.replace(Regex("[^A-Za-z0-9._-]"), "_")
+            val destFile = File(radioApp.cacheDir, "update_${safeVersionName}_${info.versionCode}.apk")
             val success = withContext(kotlinx.coroutines.Dispatchers.IO) {
                 downloadApk(info.downloadUrl, destFile) { progress ->
                     _uiState.update { it.copy(downloadProgress = progress) }
@@ -298,7 +365,8 @@ class SettingsViewModel(
             }
 
             installApk(destFile)
-            _uiState.update { it.copy(downloadProgress = 100) }
+            // 安装器接管后清掉更新态：安装失败/取消返回 App 时不再复弹更新弹层
+            clearUpdateResult()
         }
     }
 
@@ -309,6 +377,10 @@ class SettingsViewModel(
                 updateAvailable = false,
                 updateErrorMessage = "",
                 latestVersionInfo = LatestVersionInfo(),
+                // 必须一并重置错误态与进度：否则 UpdateDialogs 的 updateError 分支
+                // 会继续组合错误弹窗，取消/返回/点弹窗外都关不掉
+                updateError = false,
+                downloadProgress = -1,
             )
         }
     }

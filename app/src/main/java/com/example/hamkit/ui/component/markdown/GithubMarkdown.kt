@@ -96,7 +96,6 @@ fun GithubMarkdown(
         if (isMarkdown) {
             // M-2：AI/远端内容不可信。commonmark 会原样输出原始 HTML，
             // 渲染前在 AST 上消毒：剥离可执行 HTML、限制链接/图片 scheme。
-            // （自 miuix 45cc65f3 移植）
             val ast = parser.parse(content)
             MarkdownSanitizer.sanitize(ast)
             renderer.render(ast)

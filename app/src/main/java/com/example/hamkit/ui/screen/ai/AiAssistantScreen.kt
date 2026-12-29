@@ -8,6 +8,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -45,7 +46,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import com.example.hamkit.ui.component.dialog.rememberConfirmDialog
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -68,6 +71,8 @@ import com.example.hamkit.data.ai.AiSessionSummary
 import com.example.hamkit.data.ai.tool.AiCard
 import com.example.hamkit.data.ai.tool.SatelliteCardData
 import com.example.hamkit.data.ai.tool.ZoneCardData
+import com.example.hamkit.ui.component.StatCell
+import com.example.hamkit.ui.component.StatEmphasis
 import com.example.hamkit.ui.component.markdown.MarkdownPalette
 import com.example.hamkit.ui.component.markdown.MarkdownText
 import com.example.hamkit.ui.screen.ai.component.SatelliteRadar
@@ -99,6 +104,7 @@ import top.yukonga.miuix.kmp.basic.LinearProgressIndicator
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
+import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
@@ -120,6 +126,8 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.AudioFile
 import androidx.compose.material.icons.rounded.Build
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.ExpandLess
@@ -128,12 +136,15 @@ import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Place
+import androidx.compose.material.icons.rounded.Psychology
 import androidx.compose.material.icons.rounded.SatelliteAlt
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
@@ -146,9 +157,19 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.FileDownload
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.window.DialogProperties
 import java.util.Calendar
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupProperties
+import androidx.compose.ui.draw.alpha
+import androidx.compose.material.icons.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.KeyboardArrowLeft
+import com.example.hamkit.data.ai.AiReasoningEffort
+import com.example.hamkit.data.ai.modelVisionSupport
+import com.example.hamkit.ui.theme.Radii
 
 /**
  * AI 助手主页（底部导航第 2 项）。
@@ -190,21 +211,34 @@ fun AiAssistantScreenMiuix(bottomInnerPadding: Dp = 0.dp) {
         ActivityResultContracts.OpenMultipleDocuments(),
     ) { uris -> if (uris.isNotEmpty()) viewModel.addAttachments(uris) }
     var showHistory by remember { mutableStateOf(false) }
-    var showModels by remember { mutableStateOf(false) }
     var pendingDelete by remember { mutableStateOf<AiSessionSummary?>(null) }
+    // D2 整改：删除会话确认统一走共享 ConfirmDialog（与 Material 版及全 App 一致）
+    val currentPendingDelete by rememberUpdatedState(pendingDelete)
+    val deleteSessionConfirm = rememberConfirmDialog(
+        onConfirm = {
+            currentPendingDelete?.let { viewModel.deleteSession(it.id) }
+            pendingDelete = null
+        },
+        onDismiss = { pendingDelete = null },
+    )
     var pendingExport by remember { mutableStateOf<String?>(null) }
+    // C1 整改：导出完成后给 Snackbar 反馈（Miuix 版）
+    val snackbarHostState = remember { top.yukonga.miuix.kmp.basic.SnackbarHostState() }
+    val exportDoneMessage = stringResource(R.string.ai_export_done)
     val exportPicker = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("text/markdown"),
     ) { uri ->
         val content = pendingExport
+        var exported = false
         if (uri != null && content != null) {
             runCatching {
                 context.contentResolver.openOutputStream(uri)?.use { out ->
                     out.write(content.toByteArray(Charsets.UTF_8))
                 }
-            }
+            }.onSuccess { exported = true }
         }
         pendingExport = null
+        if (exported) scope.launch { snackbarHostState.showSnackbar(exportDoneMessage) }
     }
     val listState = rememberLazyListState()
     // 底部导航是 pager 外层 Scaffold 的 bottomBar，AI 页必须自己让出这段高度；
@@ -217,21 +251,16 @@ fun AiAssistantScreenMiuix(bottomInnerPadding: Dp = 0.dp) {
         if (state.messages.isNotEmpty()) listState.scrollToItem(state.messages.lastIndex)
     }
 
+    // 顶栏随滚动收起大标题：否则内容会被大标题下的硬边裁切（与 About/色板/APRS 设置页一致）
+    val scrollBehavior = MiuixScrollBehavior()
+
     Scaffold(
+        containerColor = Color.Transparent,
         topBar = {
             TopAppBar(
                 title = stringResource(R.string.ai_title),
+                scrollBehavior = scrollBehavior,
                 actions = {
-                    IconButton(
-                        onClick = { viewModel.reloadConfig(); showModels = true },
-                        modifier = Modifier.clip(CircleShape),
-                    ) {
-                        Icon(
-                            Icons.Rounded.SwapHoriz,
-                            contentDescription = stringResource(R.string.ai_model_switch),
-                            tint = colorScheme.primary,
-                        )
-                    }
                     IconButton(
                         onClick = { viewModel.refreshSessions(); showHistory = true },
                         modifier = Modifier.clip(CircleShape),
@@ -239,6 +268,17 @@ fun AiAssistantScreenMiuix(bottomInnerPadding: Dp = 0.dp) {
                         Icon(
                             Icons.Rounded.History,
                             contentDescription = stringResource(R.string.ai_history_desc),
+                            tint = colorScheme.primary,
+                        )
+                    }
+                    // D1 整改：补「新建会话」入口，与 Material 版顶栏动作对齐
+                    IconButton(
+                        onClick = viewModel::newSession,
+                        modifier = Modifier.clip(CircleShape),
+                    ) {
+                        Icon(
+                            Icons.Rounded.Add,
+                            contentDescription = stringResource(R.string.ai_new_chat_desc),
                             tint = colorScheme.primary,
                         )
                     }
@@ -256,6 +296,9 @@ fun AiAssistantScreenMiuix(bottomInnerPadding: Dp = 0.dp) {
             )
         },
         popupHost = { },
+        snackbarHost = {
+            top.yukonga.miuix.kmp.basic.SnackbarHost(state = snackbarHostState)
+        },
         contentWindowInsets = WindowInsets.systemBars
             .add(WindowInsets.displayCutout)
             .only(WindowInsetsSides.Horizontal),
@@ -272,55 +315,59 @@ fun AiAssistantScreenMiuix(bottomInnerPadding: Dp = 0.dp) {
                 return@Scaffold
             }
 
-            if (!state.hasKey) {
-                KeyGuideCardMiuix(onOpenSettings = { navigator.push(Route.AiSettings) })
-            }
-
-            // 最后一条消息已带错误时不再重复显示顶层错误卡
-            if (state.messages.lastOrNull()?.error == null) {
-                state.error?.let { message ->
-                    ErrorCardMiuix(message = message, onDismiss = viewModel::consumeError)
+            // 内容区吃满剩余高度：空态与消息列表都在这里消化，
+            // 输入框才不会被可滚动的空态挤扁（此前空态无 weight，会把 Composer 压成只剩一行提示）
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
+            ) {
+                if (!state.hasKey) {
+                    KeyGuideCardMiuix(onOpenSettings = { navigator.push(Route.AiSettings) })
                 }
-            }
 
-            if (state.messages.isEmpty()) {
-                EmptyStateMiuix(onPick = { prompt -> viewModel.onInputChange(prompt) })
-            } else {
-                LazyColumn(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth()
-                        .clipToBounds(),
-                    state = listState,
-                    contentPadding = androidx.compose.foundation.layout.PaddingValues(
-                        start = 16.dp, end = 16.dp, top = 8.dp, bottom = 8.dp,
-                    ),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    items(state.messages, key = { it.id }) { message ->
-                        MessageItemMiuix(message)
+                // 最后一条消息已带错误时不再重复显示顶层错误卡
+                if (state.messages.lastOrNull()?.error == null) {
+                    state.error?.let { message ->
+                        ErrorCardMiuix(message = message, onDismiss = viewModel::consumeError)
+                    }
+                }
+
+                if (state.messages.isEmpty()) {
+                    // B7 整改：键盘弹出时隐藏空态（避免与输入框争抢可视区），空态交给内部滚动
+                    if (imeBottom == 0.dp) {
+                        EmptyStateMiuix(
+                            onPick = { prompt -> viewModel.onInputChange(prompt) },
+                            modifier = Modifier
+                                .weight(1f)
+                                .nestedScroll(scrollBehavior.nestedScrollConnection),
+                        )
+                    }
+                } else {
+                    LazyColumn(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f)
+                            .clipToBounds()
+                            .nestedScroll(scrollBehavior.nestedScrollConnection),
+                        state = listState,
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(
+                            start = 16.dp, end = 16.dp, top = 8.dp, bottom = 8.dp,
+                        ),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        items(state.messages, key = { it.id }) { message ->
+                            MessageItemMiuix(message)
+                        }
                     }
                 }
             }
-
-            if (state.messages.isEmpty()) Spacer(Modifier.weight(1f))
 
             state.pendingConfirm?.let { request ->
                 AiConfirmDialogMiuix(
                     request = request,
                     onApprove = { viewModel.resolveConfirm(true) },
                     onDeny = { viewModel.resolveConfirm(false) },
-                )
-            }
-            if (showModels) {
-                AiModelPickerMiuix(
-                    profiles = state.profiles,
-                    activeId = state.activeProfileId,
-                    onPick = { id ->
-                        viewModel.switchProfile(id)
-                        showModels = false
-                    },
-                    onDismiss = { showModels = false },
                 )
             }
             if (showHistory) {
@@ -340,22 +387,25 @@ fun AiAssistantScreenMiuix(bottomInnerPadding: Dp = 0.dp) {
                     },
                 )
             }
-            pendingDelete?.let { session ->
-                AiConfirmDialogMiuix(
-                    request = AiConfirmRequest(
-                        id = session.id,
-                        title = stringResource(R.string.ai_history_delete_title),
-                        message = stringResource(R.string.ai_history_delete_desc),
-                    ),
-                    onApprove = {
-                        pendingDelete = null
-                        viewModel.deleteSession(session.id)
-                    },
-                    onDeny = { pendingDelete = null },
-                )
+            // D2：pendingDelete 触发共享确认弹窗（LaunchedEffect 保证 showConfirm 只调一次）。
+            // 字符串在组合期解析，LaunchedEffect 内不能调用 @Composable。
+            val deleteTitle = stringResource(R.string.ai_history_delete_title)
+            val deleteDesc = stringResource(R.string.ai_history_delete_desc)
+            val deleteLabel = stringResource(R.string.ai_delete)
+            val cancelLabel = stringResource(R.string.ai_cancel)
+            LaunchedEffect(pendingDelete?.id) {
+                if (pendingDelete != null) {
+                    deleteSessionConfirm.showConfirm(
+                        title = deleteTitle,
+                        content = deleteDesc,
+                        confirm = deleteLabel,
+                        dismiss = cancelLabel,
+                    )
+                }
             }
             ComposerMiuix(
-                modifier = Modifier.padding(bottom = bottomInset),
+                // 与底部导航栏/键盘之间留 8dp 呼吸位，避免输入框直接贴在导航栏上
+                modifier = Modifier.padding(bottom = bottomInset + 8.dp),
                 input = state.input,
                 streaming = state.isStreaming,
                 attachments = state.attachments,
@@ -364,6 +414,14 @@ fun AiAssistantScreenMiuix(bottomInnerPadding: Dp = 0.dp) {
                 onRemoveAttachment = viewModel::removeAttachment,
                 onSend = viewModel::send,
                 onStop = viewModel::stop,
+                profiles = state.profiles,
+                activeProfileId = state.activeProfileId,
+                activeModelId = state.activeModelId,
+                effort = state.config.reasoningEffort,
+                onSwitchModel = viewModel::switchModel,
+                onEffort = viewModel::setReasoningEffort,
+                onOpenSettings = { navigator.push(Route.AiSettings) },
+                onReload = viewModel::reloadConfig,
             )
         }
     }
@@ -416,7 +474,7 @@ private fun ErrorCardMiuix(message: String, onDismiss: () -> Unit) {
 }
 
 @Composable
-private fun EmptyStateMiuix(onPick: (String) -> Unit) {
+private fun EmptyStateMiuix(onPick: (String) -> Unit, modifier: Modifier = Modifier) {
     val samples = listOf(
         stringResource(R.string.ai_sample_1),
         stringResource(R.string.ai_sample_2),
@@ -424,8 +482,10 @@ private fun EmptyStateMiuix(onPick: (String) -> Unit) {
         stringResource(R.string.ai_sample_4),
     )
     Column(
-        modifier = Modifier
+        // B7 整改：小屏/横屏下空态整体可滚动，避免超出可视区
+        modifier = modifier
             .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
             .padding(horizontal = 24.dp, vertical = 28.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
@@ -457,11 +517,13 @@ private fun EmptyStateMiuix(onPick: (String) -> Unit) {
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(vertical = 4.dp)
-                    .clip(RoundedCornerShape(12.dp))
+                    .clip(RoundedCornerShape(Radii.Control))
                     .background(
                         colorScheme.surfaceVariant.copy(alpha = 0.5f),
-                        RoundedCornerShape(12.dp),
+                        RoundedCornerShape(Radii.Control),
                     )
+                    // 触控区专项：48dp 最小可点高度
+                    .heightIn(min = 48.dp)
                     .clickable { onPick(sample) }
                     .padding(horizontal = 12.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -492,7 +554,7 @@ private fun MessageItemMiuix(message: AiChatMessageUi) {
                     .widthIn(max = 320.dp)
                     .background(
                         colorScheme.primary,
-                        RoundedCornerShape(18.dp, 18.dp, 6.dp, 18.dp),
+                        RoundedCornerShape(Radii.Card, Radii.Card, Radii.Badge, Radii.Card),
                     )
                     .padding(horizontal = 14.dp, vertical = 10.dp),
             ) {
@@ -509,7 +571,7 @@ private fun MessageItemMiuix(message: AiChatMessageUi) {
                                 .padding(top = 6.dp)
                                 .background(
                                     colorScheme.onPrimary.copy(alpha = 0.15f),
-                                    RoundedCornerShape(8.dp),
+                                    RoundedCornerShape(Radii.Control),
                                 )
                                 .padding(horizontal = 8.dp, vertical = 3.dp),
                             verticalAlignment = Alignment.CenterVertically,
@@ -568,6 +630,10 @@ private fun MessageItemMiuix(message: AiChatMessageUi) {
                 }
             }
             Spacer(Modifier.height(6.dp))
+            if (message.reasoning.isNotBlank()) {
+                ReasoningCardMiuix(message)
+                Spacer(Modifier.height(6.dp))
+            }
             if (!message.isStreaming && message.text.isNotBlank()) {
                 MarkdownText(
                     markdown = message.text,
@@ -606,7 +672,7 @@ private fun MessageItemMiuix(message: AiChatMessageUi) {
                         .fillMaxWidth()
                         .background(
                             colorScheme.error.copy(alpha = 0.10f),
-                            RoundedCornerShape(8.dp),
+                            RoundedCornerShape(Radii.Control),
                         )
                         .padding(horizontal = 10.dp, vertical = 6.dp),
                 )
@@ -622,7 +688,7 @@ private fun MessageItemMiuix(message: AiChatMessageUi) {
                         .fillMaxWidth()
                         .background(
                             colorScheme.surfaceVariant.copy(alpha = 0.4f),
-                            RoundedCornerShape(10.dp),
+                            RoundedCornerShape(Radii.Control),
                         )
                         .clickable { toolsExpanded = !toolsExpanded }
                         .padding(horizontal = 10.dp, vertical = 7.dp),
@@ -679,6 +745,7 @@ private fun MessageItemMiuix(message: AiChatMessageUi) {
 
 @Composable
 private fun StreamingDotsMiuix() {
+    // A4 整改：文本 "● ● ●"（8sp，字形基线不可控）改为 3 个 Circle 绘制
     val transition = rememberInfiniteTransition(label = "aiDots")
     val alpha by transition.animateFloat(
         initialValue = 0.25f,
@@ -686,11 +753,16 @@ private fun StreamingDotsMiuix() {
         animationSpec = infiniteRepeatable(tween(600), RepeatMode.Reverse),
         label = "aiDotsAlpha",
     )
-    Text(
-        "● ● ●",
-        fontSize = 8.sp,
-        color = colorScheme.primary.copy(alpha = alpha),
-    )
+    Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+        repeat(3) {
+            Box(
+                modifier = Modifier
+                    .size(5.dp)
+                    .clip(CircleShape)
+                    .background(colorScheme.primary.copy(alpha = alpha)),
+            )
+        }
+    }
 }
 
 @Composable
@@ -715,27 +787,45 @@ private fun ComposerMiuix(
     input: String,
     streaming: Boolean,
     attachments: List<AiAttachment>,
+    profiles: List<AiModelProfile>,
+    activeProfileId: String,
+    activeModelId: String?,
+    effort: AiReasoningEffort,
     onInputChange: (String) -> Unit,
     onPickFiles: () -> Unit,
     onRemoveAttachment: (String) -> Unit,
     onSend: () -> Unit,
     onStop: () -> Unit,
+    onSwitchModel: (String, String) -> Unit,
+    onEffort: (AiReasoningEffort) -> Unit,
+    onOpenSettings: () -> Unit,
+    onReload: () -> Unit,
 ) {
     val canSend = (input.isNotBlank() || attachments.any { it.status == AiAttachmentStatus.READY }) &&
         attachments.none { it.status == AiAttachmentStatus.PARSING }
     var focused by remember { mutableStateOf(false) }
+    var pickerOpen by remember { mutableStateOf(false) }
+    val active = profiles.firstOrNull { it.id == activeProfileId }
+    val modelLabel = buildString {
+        append(active?.currentEntry?.label ?: active?.currentModelId?.takeIf { it.isNotBlank() } ?: "选择模型")
+        if (effort != AiReasoningEffort.OFF) append(" ${effort.label}")
+    }
+
     Column(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 12.dp, vertical = 8.dp)
             .background(
-                colorScheme.surfaceVariant.copy(alpha = 0.35f),
-                RoundedCornerShape(24.dp),
+                colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                RoundedCornerShape(Radii.Sheet),
             )
-            .border(
-                width = 1.dp,
-                color = if (focused) colorScheme.primary else colorScheme.onSurface.copy(alpha = 0.18f),
-                shape = RoundedCornerShape(24.dp),
+            .then(
+                // 仅聚焦时描边（语义强调）；失焦靠底色明度差分层
+                if (focused) {
+                    Modifier.border(1.dp, colorScheme.primary, RoundedCornerShape(Radii.Sheet))
+                } else {
+                    Modifier
+                },
             )
             .padding(horizontal = 10.dp, vertical = 8.dp),
     ) {
@@ -788,24 +878,51 @@ private fun ComposerMiuix(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            IconButton(
-                onClick = onPickFiles,
-                modifier = Modifier.clip(CircleShape),
+            Box(
+                modifier = Modifier
+                    .size(36.dp)
+                    .clip(CircleShape)
+                    .background(colorScheme.onSurface.copy(alpha = 0.06f), CircleShape)
+                    .clickable(onClick = onPickFiles),
+                contentAlignment = Alignment.Center,
             ) {
                 Icon(
                     Icons.Rounded.Add,
                     contentDescription = stringResource(R.string.ai_attach_desc),
-                    tint = colorScheme.primary,
-                )
-            }
-            if (attachments.isEmpty()) {
-                Text(
-                    stringResource(R.string.ai_attach_hint),
-                    fontSize = 10.sp,
-                    color = colorScheme.onSurfaceVariantSummary,
+                    tint = colorScheme.onSurfaceVariantSummary,
+                    modifier = Modifier.size(20.dp),
                 )
             }
             Spacer(Modifier.weight(1f))
+            Row(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(Radii.Control))
+                    .alpha(if (streaming) 0.4f else 1f)
+                    // B1 整改：streaming 时模型选择禁用（点击不再误触 reloadConfig）
+                    .clickable(enabled = !streaming) {
+                        onReload()
+                        pickerOpen = true
+                    }
+                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    modelLabel,
+                    fontSize = 12.sp,
+                    color = colorScheme.onSurfaceVariantSummary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.widthIn(max = 140.dp),
+                )
+                Spacer(Modifier.width(2.dp))
+                Icon(
+                    Icons.Rounded.KeyboardArrowDown,
+                    contentDescription = stringResource(R.string.ai_model_switch),
+                    tint = colorScheme.onSurfaceVariantSummary,
+                    modifier = Modifier.size(16.dp),
+                )
+            }
+            Spacer(Modifier.width(12.dp))
             Box(
                 modifier = Modifier
                     .size(40.dp)
@@ -836,6 +953,326 @@ private fun ComposerMiuix(
                     modifier = Modifier.size(20.dp),
                 )
             }
+        }
+
+        if (pickerOpen) {
+            ModelPickerPopupMiuix(
+                profiles = profiles,
+                activeProfileId = activeProfileId,
+                activeModelId = activeModelId,
+                effort = effort,
+                streaming = streaming,
+                onDismiss = { pickerOpen = false },
+                onPick = { profileId, modelId ->
+                    onSwitchModel(profileId, modelId)
+                    pickerOpen = false
+                },
+                onEffort = onEffort,
+                onManage = {
+                    pickerOpen = false
+                    onOpenSettings()
+                },
+            )
+        }
+    }
+}
+
+@Composable
+private fun ModelPickerPopupMiuix(
+    profiles: List<AiModelProfile>,
+    activeProfileId: String,
+    activeModelId: String?,
+    effort: AiReasoningEffort,
+    streaming: Boolean,
+    onDismiss: () -> Unit,
+    onPick: (String, String) -> Unit,
+    onEffort: (AiReasoningEffort) -> Unit,
+    onManage: () -> Unit,
+) {
+    var page by remember { mutableStateOf(0) }
+    var query by remember { mutableStateOf("") }
+    val filtered = profiles.mapNotNull { profile ->
+        val entries = profile.models.filter { entry ->
+            query.isBlank() ||
+                profile.name.contains(query, ignoreCase = true) ||
+                entry.modelId.contains(query, ignoreCase = true) ||
+                entry.displayName?.contains(query, ignoreCase = true) == true
+        }
+        if (entries.isEmpty()) null else profile to entries
+    }
+    val activeEntry = profiles.firstOrNull { it.id == activeProfileId }?.currentEntry
+
+    // C7 整改：入场动画（fade+scale，右下角原点），替代硬编码偏移的瞬间弹出
+    var shown by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { shown = true }
+    val popupAlpha by animateFloatAsState(
+        targetValue = if (shown) 1f else 0f,
+        animationSpec = tween(120),
+        label = "popupAlpha",
+    )
+    val popupScale by animateFloatAsState(
+        targetValue = if (shown) 1f else 0.92f,
+        animationSpec = tween(120),
+        label = "popupScale",
+    )
+    Popup(
+        alignment = Alignment.BottomEnd,
+        offset = IntOffset(0, -56),
+        onDismissRequest = onDismiss,
+        properties = PopupProperties(focusable = true),
+    ) {
+        Card(
+            modifier = Modifier
+                .width(260.dp)
+                .graphicsLayer {
+                    alpha = popupAlpha
+                    scaleX = popupScale
+                    scaleY = popupScale
+                    transformOrigin = TransformOrigin(1f, 1f) // 右下角为缩放原点
+                },
+        ) {
+            Column(Modifier.padding(6.dp)) {
+                when (page) {
+                    0 -> {
+                        PickerRowMiuix(
+                            label = "模型",
+                            value = activeEntry?.label ?: activeModelId ?: "未选择",
+                        ) { page = 1 }
+                        PickerRowMiuix(label = "推理等级", value = effort.label) { page = 2 }
+                    }
+
+                    1 -> {
+                        PickerBackMiuix("模型") { page = 0 }
+                        BasicTextField(
+                            value = query,
+                            onValueChange = { query = it },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(36.dp)
+                                .background(
+                                    colorScheme.surfaceVariant.copy(alpha = 0.4f),
+                                    RoundedCornerShape(Radii.Control),
+                                )
+                                .padding(horizontal = 8.dp, vertical = 8.dp),
+                            textStyle = TextStyle(fontSize = 12.sp, color = colorScheme.onSurface),
+                            cursorBrush = SolidColor(colorScheme.primary),
+                            singleLine = true,
+                            decorationBox = { inner ->
+                                Box {
+                                    if (query.isEmpty()) {
+                                        Text(
+                                            "搜索模型…",
+                                            fontSize = 12.sp,
+                                            color = colorScheme.onSurfaceVariantSummary,
+                                        )
+                                    }
+                                    inner()
+                                }
+                            },
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        if (filtered.isEmpty()) {
+                            Text(
+                                "没有匹配的模型",
+                                fontSize = 11.sp,
+                                color = colorScheme.onSurfaceVariantSummary,
+                                modifier = Modifier.padding(vertical = 12.dp),
+                            )
+                        } else {
+                            LazyColumn(Modifier.heightIn(max = 220.dp)) {
+                                filtered.forEach { (profile, entries) ->
+                                    item(key = "p_${profile.id}") {
+                                        Text(
+                                            profile.name,
+                                            fontSize = 9.sp,
+                                            color = colorScheme.onSurfaceVariantSummary,
+                                            modifier = Modifier.padding(top = 6.dp, bottom = 2.dp),
+                                        )
+                                    }
+                                    items(entries, key = { "${profile.id}_${it.id}" }) { entry ->
+                                        val current = profile.id == activeProfileId && entry.id == activeModelId
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clip(RoundedCornerShape(Radii.Badge))
+                                                .background(
+                                                    if (current) colorScheme.primary.copy(alpha = 0.08f)
+                                                    else Color.Transparent,
+                                                )
+                                                .clickable { if (!streaming) onPick(profile.id, entry.id) }
+                                                .padding(horizontal = 6.dp, vertical = 5.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            Text(
+                                                entry.label,
+                                                fontSize = 12.sp,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.weight(1f),
+                                            )
+                                            if (modelVisionSupport(entry.modelId) == true) {
+                                                Text(
+                                                    "视觉",
+                                                    fontSize = 9.sp,
+                                                    color = colorScheme.primary,
+                                                    modifier = Modifier.padding(horizontal = 4.dp),
+                                                )
+                                            }
+                                            if (current) {
+                                                Icon(
+                                                    Icons.Rounded.Check,
+                                                    contentDescription = null,
+                                                    tint = colorScheme.primary,
+                                                    modifier = Modifier.size(14.dp),
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        Text(
+                            "管理模型…",
+                            fontSize = 11.sp,
+                            color = colorScheme.primary,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable(onClick = onManage)
+                                .padding(vertical = 6.dp),
+                        )
+                    }
+
+                    else -> {
+                        PickerBackMiuix("推理等级") { page = 0 }
+                        AiReasoningEffort.entries.forEach { item ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(Radii.Badge))
+                                    .clickable {
+                                        onEffort(item)
+                                        onDismiss()
+                                    }
+                                    .padding(horizontal = 6.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(item.label, fontSize = 12.sp, modifier = Modifier.weight(1f))
+                                if (item == effort) {
+                                    Icon(
+                                        Icons.Rounded.Check,
+                                        contentDescription = null,
+                                        tint = colorScheme.primary,
+                                        modifier = Modifier.size(14.dp),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PickerRowMiuix(label: String, value: String, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(Radii.Control))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 8.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            label,
+            fontSize = 11.sp,
+            color = colorScheme.onSurfaceVariantSummary,
+            modifier = Modifier.width(64.dp),
+        )
+        Text(
+            value,
+            fontSize = 12.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        Icon(
+            Icons.Rounded.KeyboardArrowRight,
+            contentDescription = null,
+            tint = colorScheme.onSurfaceVariantSummary,
+            modifier = Modifier.size(16.dp),
+        )
+    }
+}
+
+@Composable
+private fun PickerBackMiuix(title: String, onBack: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(Radii.Control))
+            .clickable(onClick = onBack)
+            .padding(horizontal = 6.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            Icons.Rounded.KeyboardArrowLeft,
+            contentDescription = null,
+            tint = colorScheme.onSurfaceVariantSummary,
+            modifier = Modifier.size(16.dp),
+        )
+        Text(title, fontSize = 11.sp, color = colorScheme.onSurfaceVariantSummary)
+    }
+}
+
+@Composable
+private fun ReasoningCardMiuix(message: AiChatMessageUi) {
+    var expanded by remember(message.id) { mutableStateOf(false) }
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(Radii.Control))
+            .background(colorScheme.surfaceVariant.copy(alpha = 0.35f))
+            .clickable { expanded = !expanded }
+            .padding(horizontal = 10.dp, vertical = 6.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            // A3 整改：emoji 换 Material 图标，统一图标族
+            Icon(
+                Icons.Rounded.Psychology,
+                contentDescription = null,
+                tint = colorScheme.onSurfaceVariantSummary,
+                modifier = Modifier.size(12.dp),
+            )
+            Spacer(Modifier.width(4.dp))
+            Text(
+                "思考过程",
+                fontSize = 10.sp,
+                color = colorScheme.onSurfaceVariantSummary,
+                modifier = Modifier.weight(1f),
+            )
+            Text(
+                if (message.reasoningDone) {
+                    if (expanded) "收起" else "展开"
+                } else {
+                    "思考中…"
+                },
+                fontSize = 10.sp,
+                color = colorScheme.onSurfaceVariantSummary,
+            )
+        }
+        if (expanded) {
+            Spacer(Modifier.height(4.dp))
+            Text(
+                message.reasoning,
+                fontSize = 11.sp,
+                lineHeight = 16.sp,
+                color = colorScheme.onSurfaceVariantSummary,
+                maxLines = 30,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }
@@ -924,7 +1361,7 @@ private fun ToolCardMiuix(tool: AiToolUi) {
     Card(modifier = Modifier.fillMaxWidth().animateContentSize()) {
         Column(
             Modifier
-                .clip(RoundedCornerShape(14.dp))
+                .clip(RoundedCornerShape(Radii.Card))
                 .clickable { expanded = !expanded }
                 .padding(12.dp),
         ) {
@@ -1081,14 +1518,12 @@ private fun InfoCardMiuix(title: String, detail: String) {
 
 @Composable
 private fun MetricMiuix(label: String, value: String, compact: Boolean = false) {
-    Column {
-        Text(label, fontSize = 9.5.sp, color = colorScheme.onSurfaceVariantSummary)
-        Text(
-            value,
-            fontSize = if (compact) 14.sp else 16.sp,
-            fontWeight = FontWeight.SemiBold,
-        )
-    }
+    // D6/E2 整改：原 label 9.5sp 低于无障碍最小字号，统一收敛到 StatCell.Inline（11sp）
+    StatCell(
+        label = label,
+        value = value,
+        emphasis = StatEmphasis.Inline
+    )
 }
 
 @Composable
@@ -1096,34 +1531,58 @@ private fun SatelliteCardMiuix(data: SatelliteCardData) {
     val navigator = LocalNavigator.current
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(14.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            // E3 整改：默认折叠为「名称 + 在境状态 + 最大仰角」摘要行，点击展开完整数据
+            var expanded by remember(data.catalogNumber) { mutableStateOf(false) }
+            val inPassNow = data.passes.any { it.isInPass }
+            val maxElev = data.passes.maxOfOrNull { it.maxElevation }?.toInt()
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.clickable { expanded = !expanded },
+            ) {
                 Text(
                     data.name,
                     fontSize = 16.sp,
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier.weight(1f),
                 )
-                Text(
-                    "#${data.catalogNumber}",
-                    fontSize = 10.sp,
-                    color = colorScheme.onSurfaceVariantSummary,
+                if (inPassNow) {
+                    Text(
+                        "在境",
+                        fontSize = 10.sp,
+                        color = colorScheme.primary,
+                        modifier = Modifier.padding(end = 6.dp),
+                    )
+                }
+                maxElev?.let {
+                    Text(
+                        "最大 ${it}°",
+                        fontSize = 10.sp,
+                        color = colorScheme.onSurfaceVariantSummary,
+                        modifier = Modifier.padding(end = 6.dp),
+                    )
+                }
+                Icon(
+                    if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                    contentDescription = null,
+                    tint = colorScheme.onSurfaceVariantSummary,
+                    modifier = Modifier.size(16.dp),
                 )
             }
-            if (data.modes.isNotEmpty() || data.amsatStatus != null) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.padding(top = 3.dp),
-                ) {
-                    if (data.modes.isNotEmpty()) {
-                        Text(
-                            data.modes.joinToString(" · "),
-                            fontSize = 10.sp,
-                            color = colorScheme.onSurfaceVariantSummary,
-                        )
-                    }
-                    data.amsatStatus?.let {
-                        Text(it, fontSize = 10.sp, color = colorScheme.primary)
-                    }
+            if (!expanded) return@Column
+
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.padding(top = 3.dp),
+            ) {
+                if (data.modes.isNotEmpty()) {
+                    Text(
+                        data.modes.joinToString(" · "),
+                        fontSize = 10.sp,
+                        color = colorScheme.onSurfaceVariantSummary,
+                    )
+                }
+                data.amsatStatus?.let {
+                    Text(it, fontSize = 10.sp, color = colorScheme.primary)
                 }
             }
 
@@ -1136,6 +1595,7 @@ private fun SatelliteCardMiuix(data: SatelliteCardData) {
                         primary = colorScheme.primary,
                         outline = colorScheme.onSurface.copy(alpha = 0.25f),
                         diameter = 112.dp,
+                        isEclipsed = live.isEclipsed,
                     )
                     Spacer(Modifier.width(12.dp))
                     Column(
@@ -1242,7 +1702,7 @@ private fun AiConfirmDialogMiuix(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(colorScheme.surface, RoundedCornerShape(20.dp))
+                .background(colorScheme.surface, RoundedCornerShape(Radii.CardGroup))
                 .padding(16.dp),
         ) {
             Text(request.title, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
@@ -1374,14 +1834,14 @@ private fun AiHistorySheetMiuix(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(12.dp))
+                                    .clip(RoundedCornerShape(Radii.Control))
                                     .background(
                                         if (current) {
                                             colorScheme.primary.copy(alpha = 0.08f)
                                         } else {
                                             colorScheme.surfaceVariant.copy(alpha = 0.45f)
                                         },
-                                        RoundedCornerShape(12.dp),
+                                        RoundedCornerShape(Radii.Control),
                                     )
                                     .border(
                                         width = 1.dp,
@@ -1390,7 +1850,7 @@ private fun AiHistorySheetMiuix(
                                         } else {
                                             Color.Transparent
                                         },
-                                        shape = RoundedCornerShape(12.dp),
+                                        shape = RoundedCornerShape(Radii.Control),
                                     )
                                     .clickable { onLoad(session.id) }
                                     .padding(horizontal = 12.dp, vertical = 10.dp),
@@ -1476,7 +1936,7 @@ private fun SstvCardMiuix(mode: String?, imagePath: String?) {
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(150.dp)
-                        .clip(RoundedCornerShape(10.dp)),
+                        .clip(RoundedCornerShape(Radii.Control)),
                 )
             }
         }
@@ -1583,11 +2043,11 @@ private fun AiModelPickerMiuix(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(12.dp))
+                                    .clip(RoundedCornerShape(Radii.Control))
                                     .background(
                                         if (current) colorScheme.primary.copy(alpha = 0.08f)
                                         else colorScheme.surfaceVariant.copy(alpha = 0.45f),
-                                        RoundedCornerShape(12.dp),
+                                        RoundedCornerShape(Radii.Control),
                                     )
                                     .clickable { onPick(profile.id) }
                                     .padding(horizontal = 12.dp, vertical = 12.dp),
@@ -1596,7 +2056,7 @@ private fun AiModelPickerMiuix(
                                 Column(Modifier.weight(1f)) {
                                     Text(profile.name, fontSize = 14.sp)
                                     Text(
-                                        "${profile.protocol.label} · ${profile.model}",
+                                        "${profile.protocol.label} · ${profile.currentModelId}",
                                         fontSize = 11.sp,
                                         color = colorScheme.onSurfaceVariantSummary,
                                     )

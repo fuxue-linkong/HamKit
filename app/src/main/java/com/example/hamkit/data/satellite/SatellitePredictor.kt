@@ -207,7 +207,8 @@ class SatellitePredictor {
                 isCurrentlyVisible = isCurrentlyVisible,
                 source = sourcedTle.source,
                 status = sourcedTle.status,
-                isDaylightPass = isDaylightPass
+                isDaylightPass = isDaylightPass,
+                maxElevationTime = if (pass.maxElevationMs > 0) Instant.ofEpochMilli(pass.maxElevationMs) else null
             )
         } catch (_: IllegalArgumentException) {
             // TLE 或地面站参数异常，跳过

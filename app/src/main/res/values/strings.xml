@@ -21,9 +21,12 @@
     <string name="permission_status_ready_title">Permissions Ready</string>
     <string name="permission_status_missing_title">Permissions Required</string>
     <string name="home">Home</string>
+    <string name="satellite">Satellite</string>
     <!-- AI assistant -->
     <string name="ai">AI</string>
     <string name="settings_ai_assistant">AI assistant</string>
+    <string name="settings_ai_assistant_toggle_summary">Show the AI assistant page in the navigation bar</string>
+    <string name="settings_ai_assistant_settings">AI assistant settings</string>
     <string name="settings_ai_assistant_summary">Ask about amateur radio, and let it call app features such as zone lookup and satellite passes.</string>
     <string name="confirm">Confirm</string>
     <string name="cancel">Cancel</string>
@@ -32,6 +35,8 @@
     <string name="send_log">Send logs</string>
     <string name="settings_check_update">Check for updates</string>
     <string name="settings_check_update_summary">Automatically check for updates when opening the app.</string>
+    <string name="settings_allow_build_updates">Allow build versions</string>
+    <string name="settings_allow_build_updates_summary">Also check for CI-built development versions. Builds may be unstable.</string>
     <string name="settings_check_update_now">Check now</string>
     <string name="settings_check_update_now_summary">Manually check for the latest release on GitHub.</string>
     <string name="update_checking">Checking for updates…</string>
@@ -59,6 +64,10 @@
     <string name="settings_key_color">Key color</string>
     <string name="settings_key_color_default">Default</string>
     <string name="settings_ui_mode">UI Style</string>
+    <string name="settings_section_update">Updates</string>
+    <string name="settings_section_appearance">Appearance</string>
+    <string name="settings_section_data">Data</string>
+    <string name="settings_section_about_help">About &amp; help</string>
     <string name="settings_ui_mode_summary">Choose the interface style.</string>
     <string name="settings_page_scale">Page Scale</string>
     <string name="settings_page_scale_summary">Adjust the global display scale.</string>
@@ -79,7 +88,10 @@
     <string name="color_amber">Amber</string>
     <string name="color_blue_grey">Blue Grey</string>
     <string name="color_sakura">Sakura</string>
-    <string name="settings_enable_blur">Blur</string>
+            <string name="settings_group_appearance" translatable="false">Appearance &amp; Effects</string>
+<string name="settings_background_alpha" translatable="false">Background opacity</string>
+    <string name="settings_background_alpha_summary" translatable="false">Lower values let the system wallpaper show through. Text and cards stay opaque.</string>
+<string name="settings_enable_blur">Blur</string>
     <string name="settings_enable_blur_summary">Enable blur effect for top and bottom bars.</string>
     <string name="settings_floating_bottom_bar">Floating bottom bar</string>
     <string name="settings_floating_bottom_bar_summary">Use Apple style floating bottom bar.</string>
@@ -103,7 +115,7 @@
     <string name="latitude" translatable="false">纬度</string>
     <string name="longitude" translatable="false">经度</string>
     <string name="location_status" translatable="false">定位状态</string>
-    <string name="location_detail_title" translatable="false">HamKit</string>
+    <string name="location_detail_title" translatable="false">双区定位</string>
     <string name="location_detail_desc" translatable="false">查看定位状态与位置地图</string>
     <string name="location_success" translatable="false">定位成功</string>
     <string name="zone_info" translatable="false">分区信息</string>
@@ -143,6 +155,24 @@
     <string name="about_donors_title" translatable="false">捐赠者</string>
 
     <!-- 首次启动隐私同意（与 assets/privacy_policy_*.html 配套） -->
+    <string name="user_agreement_title" translatable="false">User Agreement</string>
+    <string name="privacy_consent_user_checkbox" translatable="false">I have read and agree to the User Agreement</string>
+    <string name="privacy_consent_view_user_agreement" translatable="false">View User Agreement</string>
+    <string name="onboarding_welcome_title" translatable="false">Welcome to HamKit</string>
+    <string name="onboarding_welcome_desc" translatable="false">Satellite passes, FT8/APRS, QSO log, SSTV and an AI assistant for amateur radio.</string>
+    <string name="onboarding_features_title" translatable="false">What you can do</string>
+    <string name="onboarding_permission_title" translatable="false">Permissions</string>
+    <string name="onboarding_permission_desc" translatable="false">Location is used for zones, grids and satellite passes. Notifications are used for pass reminders. Both can be changed later.</string>
+    <string name="onboarding_start" translatable="false">Start</string>
+    <string name="onboarding_next" translatable="false">Next</string>
+    <string name="onboarding_continue" translatable="false">Continue</string>
+    <string name="onboarding_later" translatable="false">Set up later</string>
+    <string name="onboarding_location" translatable="false">Location</string>
+    <string name="onboarding_location_desc" translatable="false">Zones, Maidenhead grid and satellite passes.</string>
+    <string name="onboarding_notification" translatable="false">Notifications</string>
+    <string name="onboarding_notification_desc" translatable="false">Pass reminders and background decoding status.</string>
+    <string name="onboarding_allow" translatable="false">Allow</string>
+    <string name="onboarding_granted" translatable="false">Granted</string>
     <string name="privacy_policy_title" translatable="false">隐私政策</string>
     <string name="privacy_consent_title" translatable="false">隐私政策与个人信息保护</string>
     <string name="privacy_consent_intro" translatable="false">HamKit 需要处理位置、麦克风和音频等信息才能提供分区定位、地图、卫星、APRS、FT8 与 SSTV 等功能。请先阅读并同意下面的说明；不同意将退出应用，我们不会在同意前收集任何个人信息。</string>
@@ -182,9 +212,13 @@
     <!-- 卫星自定义分类 -->
     <string name="satellite_category_title" translatable="false">分类</string>
     <string name="satellite_category_manage" translatable="false">管理分类</string>
+    <string name="satellite_category_manage_hint" translatable="false">点击分类切换筛选；右侧可重命名或删除</string>
     <string name="satellite_category_count" translatable="false">分类数</string>
     <string name="satellite_categorized_count" translatable="false">已分类</string>
-    <string name="satellite_category_empty" translatable="false">暂无分类，先新建一个吧</string>
+    <string name="satellite_category_empty" translatable="false">暂无分类，新建一个即可开始</string>
+    <string name="satellite_category_existing" translatable="false">已有分类</string>
+    <string name="satellite_category_create_section" translatable="false">新建分类</string>
+    <string name="satellite_category_done" translatable="false">完成</string>
     <string name="satellite_category_new" translatable="false">新建</string>
     <string name="satellite_category_name_hint" translatable="false">分类名称</string>
     <string name="satellite_category_rename" translatable="false">重命名</string>
@@ -192,6 +226,7 @@
     <string name="satellite_category_delete_confirm" translatable="false">删除分类「%1$s」？该分类下 %2$d 颗卫星的归属将被移除（不影响过境提醒）。</string>
     <string name="satellite_category_satellite_count" translatable="false">%1$d 颗卫星</string>
     <string name="satellite_category_picker_title" translatable="false">%1$s · 分类与提醒</string>
+    <string name="satellite_category_picker_hint" translatable="false">勾选分类即可归类；过境提醒单独开关</string>
     <string name="satellite_reminder_toggle" translatable="false">过境提醒</string>
     <string name="satellite_reminder_on" translatable="false">已开启，过境前会通知</string>
     <string name="satellite_reminder_off" translatable="false">未开启</string>
@@ -219,6 +254,7 @@
     <string name="upcoming" translatable="false">即将入境</string>
     <string name="no_pass_window" translatable="false">暂无过境</string>
     <string name="no_pass_hint" translatable="false">预测窗口内无过境</string>
+    <string name="pass_ended_updating" translatable="false">过境结束，正在更新下一次…</string>
     <string name="transceiver_count" translatable="false">📻 %1$d/%2$d</string>
     <string name="transceiver_unnamed" translatable="false">未命名转发器</string>
     <string name="transceiver_active" translatable="false">活跃</string>
@@ -249,6 +285,8 @@
     <!-- 日程提醒设置 -->
     <string name="reminder_section_title" translatable="false">日程提醒</string>
     <string name="reminder_section_desc" translatable="false">在卫星管理页为卫星开启「过境提醒」后，将在 AOS 前推送通知</string>
+    <string name="reminder_background_title" translatable="false">后台接收提醒</string>
+    <string name="reminder_background_summary" translatable="false">配置通知、精确闹钟、电池白名单与自启动，应用不在后台也能收到卫星过境提醒</string>
     <string name="reminder_master_switch" translatable="false">启用日程提醒</string>
     <string name="reminder_lead_time" translatable="false">提前提醒时间</string>
     <string name="reminder_lead_minutes_format" translatable="false">%1$d 分钟</string>
@@ -257,6 +295,15 @@
     <string name="reminder_repeat_daytime" translatable="false">仅白天过境提醒（6:00-22:00）</string>
     <string name="reminder_sound" translatable="false">通知声音</string>
     <string name="reminder_vibration" translatable="false">通知振动</string>
+    <string name="wearable_enable" translatable="false">启用手环提醒</string>
+    <string name="wearable_enable_desc" translatable="false">AOS 前 1 分钟在手环上弹出倒计时，需手环安装「卫星过境」快应用</string>
+    <string name="wearable_status_connecting" translatable="false">正在连接手环…</string>
+    <string name="wearable_status_connected" translatable="false">已连接手环，快应用已安装</string>
+    <string name="wearable_status_no_device" translatable="false">未找到手环：请确认已配对并安装了小米运动健康</string>
+    <string name="wearable_status_app_missing" translatable="false">已连接，但手环上未安装「卫星过境」快应用</string>
+    <string name="wearable_status_failed" translatable="false">上次发送失败：%1$s</string>
+    <string name="wearable_test" translatable="false">发送测试提醒</string>
+    <string name="wearable_test_desc" translatable="false">15 秒后在手环上弹出，用来验证整条链路是否通</string>
     <string name="reminder_view_list" translatable="false">查看提醒列表</string>
     <string name="reminder_list_title" translatable="false">提醒列表</string>
     <string name="reminder_list_empty" translatable="false">暂无提醒。在卫星管理页为卫星开启「过境提醒」后将自动添加。</string>
@@ -270,6 +317,12 @@
     <string name="reminder_permission_required" translatable="false">需要通知权限才能显示提醒，请前往系统设置开启</string>
     <!-- SSTV 卫星的过境提醒直达动作（二期 T8） -->
     <string name="sstv_reminder_action_receive" translatable="false">接收 SSTV</string>
+    <!-- 实验性功能页：集中放置不完善/仅部分设备可见的功能与测试入口 -->
+    <string name="lab_title" translatable="false">实验性功能</string>
+    <string name="lab_desc" translatable="false">以下功能尚在试验阶段，可能不稳定或仅在特定设备上生效。欢迎反馈使用体验。</string>
+    <string name="lab_entry_desc" translatable="false">手环提醒、超级岛与各类测试入口</string>
+    <string name="lab_test_pass_notification" translatable="false">发送测试过境通知</string>
+    <string name="lab_test_pass_notification_desc" translatable="false">立即弹出一条模拟 ISS 过境的通知，用于验证通知与超级岛形态</string>
 
     <!-- 卫星数据设置（Phase 3/4） -->
     <string name="satellite_section_title" translatable="false">卫星数据</string>
@@ -403,7 +456,7 @@
     <string name="qso_log_field_freq" translatable="false">频率 (MHz)</string>
     <string name="qso_log_field_comment" translatable="false">备注</string>
     <string name="qso_log_field_complete" translatable="false">已完成通联</string>
-    <string name="qso_log_filter_callsign" translatable="false">呼号前缀筛选</string>
+    <string name="qso_log_filter_callsign" translatable="false">呼号筛选</string>
     <string name="qso_log_filter_band" translatable="false">频段</string>
     <string name="qso_log_filter_time" translatable="false">时间范围</string>
     <string name="qso_log_filter_all_band" translatable="false">全部频段</string>
@@ -411,6 +464,15 @@
     <string name="qso_log_time_today" translatable="false">今天</string>
     <string name="qso_log_time_7d" translatable="false">近 7 天</string>
     <string name="qso_log_time_30d" translatable="false">近 30 天</string>
+    <string name="qso_log_time_custom" translatable="false">自定义范围</string>
+    <string name="qso_log_time_custom_title" translatable="false">选择日期范围</string>
+    <string name="qso_log_time_custom_start" translatable="false">开始日期</string>
+    <string name="qso_log_time_custom_end" translatable="false">结束日期</string>
+    <string name="qso_log_time_custom_confirm" translatable="false">确定</string>
+    <string name="qso_log_time_custom_summary" translatable="false">%1$s ~ %2$s</string>
+    <string name="qso_log_match_mode_title" translatable="false">匹配方式</string>
+    <string name="qso_log_match_mode_prefix" translatable="false">前缀匹配</string>
+    <string name="qso_log_match_mode_exact" translatable="false">精确匹配</string>
     <string name="qso_log_filter_clear" translatable="false">清除筛选</string>
     <string name="qso_log_empty" translatable="false">暂无通联记录</string>
     <string name="qso_log_complete" translatable="false">已完成</string>
@@ -420,6 +482,16 @@
     <string name="qso_log_save" translatable="false">保存</string>
     <string name="qso_log_delete" translatable="false">删除</string>
     <string name="qso_log_delete_confirm" translatable="false">确认删除与 %1$s 的通联记录？</string>
+    <string name="qso_log_deleted_snackbar" translatable="false">已删除 %1$s</string>
+    <string name="qso_log_deleted_many_snackbar" translatable="false">已删除 %1$d 条记录</string>
+    <string name="qso_log_undo" translatable="false">撤销</string>
+    <string name="qso_log_selected_count" translatable="false">已选 %1$d 项</string>
+    <string name="qso_log_select_all" translatable="false">全选</string>
+    <string name="qso_log_deselect_all" translatable="false">取消全选</string>
+    <string name="qso_log_exit_selection" translatable="false">退出多选</string>
+    <string name="qso_log_export_selected" translatable="false">导出所选</string>
+    <string name="qso_log_delete_selected" translatable="false">删除所选</string>
+    <string name="qso_log_multiselect_hint" translatable="false">长按可多选</string>
     <string name="qso_export_format" translatable="false">导出格式</string>
     <string name="qso_export_scope" translatable="false">导出范围</string>
     <string name="qso_export_scope_filtered" translatable="false">当前筛选</string>
@@ -428,6 +500,16 @@
     <string name="qso_export_share" translatable="false">分享</string>
     <string name="qso_export_saved" translatable="false">导出成功</string>
     <string name="qso_export_empty" translatable="false">没有可导出的记录</string>
+    <string name="qso_export_chip_count" translatable="false">%1$s（%2$d 条）</string>
+    <string name="qso_export_filter_summary" translatable="false">当前筛选：%1$s</string>
+    <string name="qso_export_filter_none" translatable="false">无筛选条件，显示所有记录</string>
+    <string name="qso_export_filter_callsign_part" translatable="false">呼号 %1$s</string>
+    <string name="qso_export_diff_warning" translatable="false">筛选结果比全部少 %1$d 条记录</string>
+    <string name="qso_export_confirm_filtered" translatable="false">将导出与上述条件匹配的 %1$d 条记录</string>
+    <string name="qso_export_confirm_all_warning" translatable="false">将导出全部 %1$d 条记录，不受当前筛选限制</string>
+    <string name="qso_export_scope_selected" translatable="false">所选记录</string>
+    <string name="qso_export_confirm_selected" translatable="false">将导出选中的 %1$d 条记录</string>
+    <string name="qso_log_freq_band_mismatch" translatable="false">提示：当前频率与所选频段的常用频率相差较大</string>
     <string name="qso_settings_title" translatable="false">QSO 日志</string>
     <string name="qso_settings_desc" translatable="false">FT8 通联记录与 ADIF/XML 导出</string>
 
@@ -445,6 +527,9 @@
     <string name="aprs_license_confirm" translatable="false">我已持有有效执照并同意</string>
     <string name="aprs_license_cancel" translatable="false">暂不连接</string>
     <string name="ai_title">AI assistant</string>
+    <string name="ai_settings_title">AI assistant settings</string>
+    <string name="filter_mode_search">Search modes</string>
+    <string name="filter_mode_no_match">No matching mode</string>
     <string name="ai_new_chat">New chat</string>
     <string name="ai_history">History</string>
     <string name="ai_settings">Settings</string>
@@ -460,6 +545,7 @@
     <string name="ai_history_title">Chat history</string>
     <string name="ai_history_empty">No conversations yet</string>
     <string name="ai_export">Export</string>
+    <string name="ai_export_done">Conversation exported</string>
     <string name="ai_delete">Delete</string>
     <string name="ai_close">Close</string>
     <string name="ai_allow">Allow</string>
@@ -477,6 +563,9 @@
     <string name="ai_sample_4">When does ISS pass over me?</string>
     <string name="ai_settings_save">Save settings</string>
     <string name="ai_settings_test">Test connection</string>
+    <string name="ai_settings_testing">Testing…</string>
+    <string name="ai_settings_connection_section">Provider &amp; Connection</string>
+    <string name="ai_settings_key_section">API Key</string>
     <string name="ai_settings_clear_history">Clear all conversations</string>
     <string name="ai_settings_clear">Clear</string>
     <string name="ai_settings_save_key">Save key</string>
@@ -490,6 +579,8 @@
     <string name="ai_err_server">Provider unavailable: %1$s</string>
     <string name="ai_err_network">Network unavailable: %1$s</string>
     <string name="ai_err_timeout">Request timed out, check your network and retry.</string>
+    <string name="ai_err_ssl">HTTPS handshake failed: the port may be HTTP — change the address to http://; for self-signed HTTPS install a CA or enable trust self-signed.</string>
+    <string name="ai_url_hint">Fill http(s)://host:port/v1 — no /models or /chat/completions. Local ports like 8082 are usually http; enable clear-text for them.</string>
     <string name="ai_err_parse">Failed to parse response: %1$s</string>
     <string name="ai_err_empty">Provider returned no text (stop reason: %1$s). Check the model, protocol and base URL.</string>
     <string name="ai_settings_prompt_hint">Leave empty to use the default prompt (app capabilities, tools, attachments).</string>
@@ -543,4 +634,28 @@
     <string name="ai_model_advanced">Advanced</string>
     <string name="ai_model_catalog">Model catalog</string>
     <string name="ai_model_notice_key">This model has no API key yet.</string>
+    <string name="ai_model_search">Search models…</string>
+    <string name="ai_model_manage">Manage models…</string>
+    <string name="ai_model_no_match">No matching models</string>
+    <string name="ai_model_generating">Cannot switch while generating</string>
+    <string name="ai_model_provider_add">Add model provider</string>
+    <string name="ai_model_display_name">Display name</string>
+    <string name="ai_model_none_selected">No model selected</string>
+    <string name="ai_model_saving">Saving…</string>
+    <string name="ai_model_empty_hint">No models yet. Tap "New model" below.</string>
+    <string name="ai_model_providers_hint">Add an API key for each provider to use its models.</string>
+    <string name="ai_model_editor_add">Add model provider</string>
+    <string name="ai_model_editor_edit">Edit model provider</string>
+    <string name="ai_model_editor_create">Create provider</string>
+    <string name="ai_model_context_window">Context window</string>
+    <string name="ai_model_max_output">Max output tokens</string>
+    <string name="ai_model_input_types">Input types</string>
+    <string name="ai_model_text">Text</string>
+    <string name="ai_model_image">Image</string>
+    <string name="ai_model_reasoning">Reasoning level</string>
+    <string name="ai_model_reasoning_default">Follow default</string>
+    <string name="ai_model_key_saved">Saved: %1$s</string>
+    <string name="ai_model_custom_tag">Custom</string>
+    <string name="ai_model_current_model">Current model</string>
+    <string name="ai_model_provider_key">API key</string>
 </resources>

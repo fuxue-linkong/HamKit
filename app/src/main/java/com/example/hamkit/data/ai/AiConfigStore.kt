@@ -32,14 +32,20 @@ class AiConfigStore(context: Context) {
             baseUrl = baseUrl,
             model = model,
             temperature = prefs.getFloat(KEY_TEMPERATURE, 0.6f),
-            maxOutputTokens = prefs.getInt(KEY_MAX_OUTPUT_TOKENS, 2048),
+            maxOutputTokens = prefs.getInt(KEY_MAX_OUTPUT_TOKENS, 8192),
             stream = prefs.getBoolean(KEY_STREAM, true),
             autoRetry = prefs.getBoolean(KEY_AUTO_RETRY, true),
             saveHistory = prefs.getBoolean(KEY_SAVE_HISTORY, true),
             historyLimit = prefs.getInt(KEY_HISTORY_LIMIT, 200),
             allowCleartext = prefs.getBoolean(KEY_ALLOW_CLEARTEXT, false),
+            allowSelfSigned = prefs.getBoolean(KEY_ALLOW_SELF_SIGNED, false),
             systemPrompt = prefs.getString(KEY_SYSTEM_PROMPT, "").orEmpty(),
             confirmSideEffects = prefs.getBoolean(KEY_CONFIRM_SIDE_EFFECTS, true),
+            reasoningEffort = runCatching {
+                AiReasoningEffort.valueOf(
+                    prefs.getString(KEY_REASONING_EFFORT, AiReasoningEffort.MEDIUM.name)!!,
+                )
+            }.getOrDefault(AiReasoningEffort.MEDIUM),
             disabledTools = prefs.getString(KEY_DISABLED_TOOLS, "").orEmpty()
                 .split(',')
                 .filter { it.isNotBlank() }
@@ -61,9 +67,11 @@ class AiConfigStore(context: Context) {
             .putBoolean(KEY_SAVE_HISTORY, cfg.saveHistory)
             .putInt(KEY_HISTORY_LIMIT, cfg.historyLimit)
             .putBoolean(KEY_ALLOW_CLEARTEXT, cfg.allowCleartext)
+            .putBoolean(KEY_ALLOW_SELF_SIGNED, cfg.allowSelfSigned)
             .putString(KEY_SYSTEM_PROMPT, cfg.systemPrompt)
             .putString(KEY_DISABLED_TOOLS, cfg.disabledTools.joinToString(","))
             .putBoolean(KEY_CONFIRM_SIDE_EFFECTS, cfg.confirmSideEffects)
+            .putString(KEY_REASONING_EFFORT, cfg.reasoningEffort.name)
             .apply()
     }
 
@@ -81,9 +89,11 @@ class AiConfigStore(context: Context) {
         private const val KEY_SAVE_HISTORY = "save_history"
         private const val KEY_HISTORY_LIMIT = "history_limit"
         private const val KEY_ALLOW_CLEARTEXT = "allow_cleartext"
+        private const val KEY_ALLOW_SELF_SIGNED = "allow_self_signed"
         private const val KEY_SYSTEM_PROMPT = "system_prompt"
         private const val KEY_DISABLED_TOOLS = "disabled_tools"
         private const val KEY_CONFIRM_SIDE_EFFECTS = "confirm_side_effects"
+        private const val KEY_REASONING_EFFORT = "reasoning_effort"
     }
 }
 
