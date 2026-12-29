@@ -69,7 +69,6 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 import java.util.UUID
-import com.example.hamkit.data.ai.AiHttp
 import com.example.hamkit.data.ai.modelVisionSupport
 import com.example.hamkit.data.ai.AiReasoningEffort
 
