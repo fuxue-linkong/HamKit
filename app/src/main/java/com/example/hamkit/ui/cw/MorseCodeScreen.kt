@@ -16,15 +16,16 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.rounded.Clear
+import androidx.compose.material.icons.rounded.SwapVert
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -39,13 +40,16 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.hamkit.R
+import com.example.hamkit.ui.theme.LocalCardAlpha
+import com.example.hamkit.ui.theme.Radii
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
+import top.yukonga.miuix.kmp.basic.Card
+import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.SnackbarHost
@@ -54,7 +58,6 @@ import top.yukonga.miuix.kmp.basic.Surface
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.theme.MiuixTheme
-import com.example.hamkit.ui.theme.Radii
 
 // 编码表与编解码函数改为 internal：Material 版（MorseCodeScreenMaterial.kt）复用同一份，
 // 避免把 Unicode 转码逻辑抄成两份而产生行为分叉。仅放宽可见性，实现一字未改。
@@ -140,6 +143,12 @@ internal fun decode(morse: String): String {
         .trim()
 }
 
+/**
+ * 摩斯电码编解码页的 Miuix（MIUI）风格实现。
+ *
+ * 顶部一张卡片承载「方向切换 → 输入 → 执行 → 结果（带复制）」，
+ * 下方对照表按字母 / 数字分组用胶囊标签展示。Material 版在 MorseCodeScreenMaterial.kt。
+ */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun MorseCodeScreenMiuix(
@@ -150,6 +159,7 @@ fun MorseCodeScreenMiuix(
     textSecondary: Color,
     contentPadding: PaddingValues
 ) {
+    // mode = true 表示「文本 → 电码」编码方向
     var mode by remember { mutableStateOf(true) }
     var input by remember { mutableStateOf("") }
     var output by remember { mutableStateOf("") }
@@ -159,80 +169,71 @@ fun MorseCodeScreenMiuix(
     val scope = rememberCoroutineScope()
 
     Box(modifier = Modifier.fillMaxSize()) {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(contentPadding)
-            .padding(horizontal = 16.dp)
-            .verticalScroll(rememberScrollState()),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
-    ) {
-            Surface(
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(contentPadding)
+                .padding(horizontal = 16.dp)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            // ── 编解码卡片 ──
+            Card(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(Radii.Card),
-                color = bgCard
+                colors = CardDefaults.defaultColors(
+                    color = MiuixTheme.colorScheme.surface.copy(alpha = LocalCardAlpha.current),
+                    contentColor = textPrimary
+                )
             ) {
                 Column(
                     modifier = Modifier.padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
+                    // 方向切换：选中项主色填充，另一项用次级底色
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        if (mode) {
-                            Button(
-                                onClick = {},
-                                modifier = Modifier.weight(1f),
-                                colors = ButtonDefaults.buttonColorsPrimary()
-                            ) {
-                                Text(stringResource(R.string.morsecode_encode))
-                            }
-                        } else {
-                            Button(
-                                onClick = { mode = true; input = ""; output = "" },
-                                modifier = Modifier.weight(1f),
-                                colors = ButtonDefaults.buttonColors(
-                                    color = Color.Transparent,
-                                    contentColor = textSecondary
-                                )
-                            ) {
-                                Text(stringResource(R.string.morsecode_encode))
-                            }
-                        }
-
-                        if (!mode) {
-                            Button(
-                                onClick = {},
-                                modifier = Modifier.weight(1f),
-                                colors = ButtonDefaults.buttonColorsPrimary()
-                            ) {
-                                Text(stringResource(R.string.morsecode_decode))
-                            }
-                        } else {
-                            Button(
-                                onClick = { mode = false; input = ""; output = "" },
-                                modifier = Modifier.weight(1f),
-                                colors = ButtonDefaults.buttonColors(
-                                    color = Color.Transparent,
-                                    contentColor = textSecondary
-                                )
-                            ) {
-                                Text(stringResource(R.string.morsecode_decode))
-                            }
-                        }
+                        MorseModeButtonMiuix(
+                            label = stringResource(R.string.morsecode_encode),
+                            selected = mode,
+                            onClick = { mode = true; input = ""; output = "" },
+                            modifier = Modifier.weight(1f)
+                        )
+                        MorseModeButtonMiuix(
+                            label = stringResource(R.string.morsecode_decode),
+                            selected = !mode,
+                            onClick = { mode = false; input = ""; output = "" },
+                            modifier = Modifier.weight(1f)
+                        )
                     }
 
                     TextField(
                         value = input,
                         onValueChange = { input = it },
                         modifier = Modifier.fillMaxWidth(),
-                        label = if (mode) stringResource(R.string.morsecode_input_hint_text) else stringResource(R.string.morsecode_input_hint_morse),
+                        label = if (mode) {
+                            stringResource(R.string.morsecode_input_hint_text)
+                        } else {
+                            stringResource(R.string.morsecode_input_hint_morse)
+                        },
+                        trailingIcon = {
+                            if (input.isNotEmpty()) {
+                                IconButton(onClick = { input = ""; output = "" }) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Clear,
+                                        contentDescription = stringResource(R.string.cw_codec_clear),
+                                        tint = textSecondary,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                            }
+                        },
                         keyboardOptions = KeyboardOptions(
                             keyboardType = if (mode) KeyboardType.Text else KeyboardType.Ascii
                         ),
                         singleLine = false,
-                        maxLines = 4
+                        maxLines = 5
                     )
 
                     Text(
@@ -255,25 +256,37 @@ fun MorseCodeScreenMiuix(
                         },
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(56.dp),
+                            .height(52.dp),
                         colors = ButtonDefaults.buttonColorsPrimary()
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.Refresh,
-                            contentDescription = null
+                            imageVector = Icons.Rounded.SwapVert,
+                            contentDescription = null,
+                            modifier = Modifier.size(20.dp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = if (mode) stringResource(R.string.morsecode_encode) else stringResource(R.string.morsecode_decode)
+                            text = if (mode) {
+                                stringResource(R.string.morsecode_encode)
+                            } else {
+                                stringResource(R.string.morsecode_decode)
+                            },
+                            fontWeight = FontWeight.Bold
                         )
                     }
 
-                    TextField(
-                        value = output,
-                        onValueChange = {},
+                    // 转换结果：有结果才展示复制按钮，空态给出占位提示
+                    Row(
                         modifier = Modifier.fillMaxWidth(),
-                        readOnly = true,
-                        trailingIcon = {
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = stringResource(R.string.cw_codec_result),
+                            style = MiuixTheme.textStyles.footnote2,
+                            color = textSecondary,
+                            modifier = Modifier.weight(1f)
+                        )
+                        if (output.isNotEmpty()) {
                             IconButton(
                                 onClick = {
                                     val clipboard =
@@ -282,32 +295,51 @@ fun MorseCodeScreenMiuix(
                                     val clip = ClipData.newPlainText("morse_code", output)
                                     clipboard.setPrimaryClip(clip)
                                     Toast
-                                        .makeText(context, context.getString(R.string.morsecode_copied), Toast.LENGTH_SHORT)
+                                        .makeText(
+                                            context,
+                                            context.getString(R.string.morsecode_copied),
+                                            Toast.LENGTH_SHORT
+                                        )
                                         .show()
                                 }
                             ) {
                                 Icon(
                                     imageVector = Icons.Filled.ContentCopy,
                                     contentDescription = stringResource(R.string.morsecode_copy),
-                                    tint = primaryColor
+                                    tint = primaryColor,
+                                    modifier = Modifier.size(20.dp)
                                 )
                             }
-                        },
-                        label = "",
-                        singleLine = false,
-                        maxLines = 4
-                    )
+                        }
+                    }
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(Radii.Control),
+                        color = MiuixTheme.colorScheme.surfaceVariant
+                    ) {
+                        Text(
+                            text = output.ifEmpty { stringResource(R.string.cw_codec_result_empty) },
+                            color = if (output.isEmpty()) textSecondary else textPrimary,
+                            fontFamily = if (output.isEmpty()) FontFamily.Default else FontFamily.Monospace,
+                            fontSize = 14.sp,
+                            lineHeight = 20.sp,
+                            modifier = Modifier.padding(12.dp)
+                        )
+                    }
                 }
             }
 
-            Surface(
+            // ── 对照表：字母 / 数字分组 ──
+            Card(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(Radii.Card),
-                color = bgCard
+                colors = CardDefaults.defaultColors(
+                    color = MiuixTheme.colorScheme.surface.copy(alpha = LocalCardAlpha.current),
+                    contentColor = textPrimary
+                )
             ) {
                 Column(
                     modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Text(
                         text = stringResource(R.string.morsecode_reference_table),
@@ -315,33 +347,102 @@ fun MorseCodeScreenMiuix(
                         fontWeight = FontWeight.Bold,
                         fontSize = 16.sp
                     )
-
-                    FlowRow(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        morseMap.forEach { (char, code) ->
-                            Text(
-                                text = "$char $code",
-                                color = textSecondary,
-                                fontFamily = FontFamily.Monospace,
-                                fontSize = 13.sp,
-                                modifier = Modifier.widthIn(min = 72.dp),
-                                textAlign = TextAlign.Start
-                            )
-                        }
-                    }
+                    Text(
+                        text = stringResource(R.string.letters),
+                        style = MiuixTheme.textStyles.footnote2,
+                        color = textSecondary
+                    )
+                    MorseReferenceFlow(
+                        entries = morseMap.filterKeys { it in 'A'..'Z' }.entries.toList(),
+                        textPrimary = textPrimary,
+                        textSecondary = textSecondary,
+                        chipColor = MiuixTheme.colorScheme.surfaceVariant
+                    )
+                    Text(
+                        text = stringResource(R.string.numbers),
+                        style = MiuixTheme.textStyles.footnote2,
+                        color = textSecondary
+                    )
+                    MorseReferenceFlow(
+                        entries = morseMap.filterKeys { it in '0'..'9' }.entries.toList(),
+                        textPrimary = textPrimary,
+                        textSecondary = textSecondary,
+                        chipColor = MiuixTheme.colorScheme.surfaceVariant
+                    )
                 }
             }
 
             Spacer(modifier = Modifier.height(16.dp))
         }
-    SnackbarHost(
-        state = snackbarHostState,
-        modifier = Modifier
-            .align(Alignment.BottomCenter)
-            .padding(contentPadding)
-    )
+        SnackbarHost(
+            state = snackbarHostState,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(contentPadding)
+        )
+    }
+}
+
+@Composable
+private fun MorseModeButtonMiuix(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Button(
+        onClick = { if (!selected) onClick() },
+        modifier = modifier.height(40.dp),
+        colors = if (selected) {
+            ButtonDefaults.buttonColorsPrimary()
+        } else {
+            ButtonDefaults.buttonColors(
+                color = MiuixTheme.colorScheme.surfaceVariant,
+                contentColor = MiuixTheme.colorScheme.onSurfaceSecondary
+            )
+        }
+    ) {
+        Text(label, fontSize = 13.sp, maxLines = 1)
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun MorseReferenceFlow(
+    entries: List<Map.Entry<Char, String>>,
+    textPrimary: Color,
+    textSecondary: Color,
+    chipColor: Color
+) {
+    FlowRow(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        entries.forEach { (char, code) ->
+            Surface(
+                shape = RoundedCornerShape(Radii.Badge),
+                color = chipColor
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = char.toString(),
+                        color = textPrimary,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 13.sp
+                    )
+                    Text(
+                        text = code,
+                        color = textSecondary,
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 13.sp
+                    )
+                }
+            }
+        }
     }
 }

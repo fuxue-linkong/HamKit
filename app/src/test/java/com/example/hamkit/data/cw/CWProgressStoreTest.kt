@@ -136,4 +136,24 @@ class CWProgressStoreTest {
         val latest = store.latestProgress.take(1).first()
         assertNull(latest)
     }
+
+    @Test
+    fun `completed lesson count does not double count repeated lesson`() = runBlocking {
+        store.insertProgress(createProgress(courseId = 3, lessonId = 2, accuracy = 90f))
+        store.insertProgress(createProgress(courseId = 3, lessonId = 2, accuracy = 95f))
+        store.insertProgress(createProgress(courseId = 3, lessonId = 5, accuracy = 85f))
+
+        assertEquals(2, store.getCompletedLessonCount(3))
+    }
+
+    @Test
+    fun `deleteCourseProgress only removes the target course`() = runBlocking {
+        store.insertProgress(createProgress(courseId = 1, lessonId = 1))
+        store.insertProgress(createProgress(courseId = 2, lessonId = 1))
+
+        store.deleteCourseProgress(1)
+
+        assertEquals(0, store.getProgressByCourse(1).first().size)
+        assertEquals(1, store.getProgressByCourse(2).first().size)
+    }
 }

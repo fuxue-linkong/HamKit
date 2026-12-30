@@ -42,6 +42,8 @@ fun CWPracticeRouteScreenMaterial() {
     val navigator = LocalNavigator.current
     val cwViewModel = applicationScopedViewModel<CWPracticeViewModel>()
     val settings by cwViewModel.settings.collectAsStateWithLifecycle()
+    val totalPracticeTime by cwViewModel.totalPracticeTime.collectAsStateWithLifecycle()
+    val averageAccuracy by cwViewModel.averageAccuracy.collectAsStateWithLifecycle()
 
     var page by rememberSaveable { mutableStateOf(CWPage.Main) }
 
@@ -93,11 +95,12 @@ fun CWPracticeRouteScreenMaterial() {
     ) { innerPadding ->
         when (page) {
             CWPage.Main -> CWPracticeScreenMaterial(
-                onBackClick = onBack,
                 onFreePracticeClick = { page = CWPage.FreeSettings },
                 onTutorialClick = { page = CWPage.Tutorial },
                 onMorseCodeClick = { page = CWPage.MorseCode },
                 contentPadding = innerPadding,
+                totalPracticeMinutes = totalPracticeTime,
+                averageAccuracy = averageAccuracy,
             )
 
             CWPage.FreeSettings -> FreePracticeSettingsScreenMaterial(
@@ -118,6 +121,7 @@ fun CWPracticeRouteScreenMaterial() {
                 val isPlaying by cwViewModel.isPlaying.collectAsStateWithLifecycle()
                 val isPaused by cwViewModel.isPaused.collectAsStateWithLifecycle()
                 val accuracy by cwViewModel.accuracy.collectAsStateWithLifecycle()
+                val hasResult by cwViewModel.hasResult.collectAsStateWithLifecycle()
                 PracticeScreenMaterial(
                     currentText = currentText,
                     morseCode = morseCode,
@@ -126,6 +130,7 @@ fun CWPracticeRouteScreenMaterial() {
                     isPaused = isPaused,
                     accuracy = accuracy,
                     isTutorialMode = false,
+                    hasResult = hasResult,
                     onUserInputChange = cwViewModel::updateUserInput,
                     onGenerateText = {
                         cwViewModel.generatePracticeText(settings.characterSet, settings.practiceLength)
@@ -161,6 +166,8 @@ fun CWPracticeRouteScreenMaterial() {
                 val accuracy by cwViewModel.accuracy.collectAsStateWithLifecycle()
                 val courseTitle by cwViewModel.currentCourseTitle.collectAsStateWithLifecycle()
                 val lessonInfo by cwViewModel.currentLessonInfo.collectAsStateWithLifecycle()
+                val hasResult by cwViewModel.hasResult.collectAsStateWithLifecycle()
+                val isLastLesson by cwViewModel.isLastLesson.collectAsStateWithLifecycle()
                 PracticeScreenMaterial(
                     currentText = currentText,
                     morseCode = morseCode,
@@ -171,6 +178,8 @@ fun CWPracticeRouteScreenMaterial() {
                     courseTitle = courseTitle,
                     lessonInfo = lessonInfo,
                     isTutorialMode = true,
+                    hasResult = hasResult,
+                    isLastLesson = isLastLesson,
                     onUserInputChange = cwViewModel::updateUserInput,
                     onGenerateText = { /* 教程内容由课程决定，不支持手动生成 */ },
                     onStartPractice = cwViewModel::startPractice,
