@@ -8,6 +8,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.PowerManager
 import android.provider.Settings
+import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import androidx.core.content.PermissionChecker
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -59,6 +60,17 @@ class PermissionManager(context: Context) {
         }
 
     /**
+     * 跳转系统「实时动态通知」设置（Android 16+ / API 36+）。
+     *
+     * 部分设备没有对应设置 Activity，启动方需捕获 [android.content.ActivityNotFoundException]
+     * 并退回 [notificationSettingsIntent]。
+     */
+    fun promotedNotificationSettingsIntent(): Intent =
+        Intent(Settings.ACTION_APP_NOTIFICATION_PROMOTION_SETTINGS).apply {
+            putExtra(Settings.EXTRA_APP_PACKAGE, appContext.packageName)
+        }
+
+    /**
      * 跳转系统设置开启"精确闹钟"权限（Android 12+）。
      * 过境提醒用 setExactAndAllowWhileIdle，未授权会回退到非精确闹钟导致时间偏差大。
      */
@@ -103,6 +115,12 @@ class PermissionManager(context: Context) {
         // Android 13+ 必须运行时检查 POST_NOTIFICATIONS；13- 默认授予，视为已通过
         notification = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             hasPermission(Manifest.permission.POST_NOTIFICATIONS)
+        } else {
+            true
+        },
+        // Android 16+：检查 POST_PROMOTED_NOTIFICATIONS 权限与用户是否关闭了本应用的实时动态通知
+        promotedNotifications = if (Build.VERSION.SDK_INT >= 36) {
+            NotificationManagerCompat.from(appContext).canPostPromotedNotifications()
         } else {
             true
         },

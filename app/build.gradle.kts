@@ -133,6 +133,9 @@ android {
     // 单元测试配置：并行 fork + JVM 调优 + JaCoCo 覆盖率
     testOptions {
         unitTests {
+            // Robolectric 需要打包后的 Android 资源（字符串/图标等）才能解析 R.string / R.drawable；
+            // 通知构建等 UI 资源相关单测依赖此项
+            isIncludeAndroidResources = true
             all {
                 // 并行 fork：利用多核 CPU，每个 fork 运行一个测试类。
                 // 上限 4：持续接收 / 融合用例各自持有较大的频率缓冲（单帧解码音频可达

@@ -23,6 +23,7 @@ import com.example.hamkit.data.reminder.ReminderScheduler
 import com.example.hamkit.data.reminder.ReminderSettings
 import com.example.hamkit.data.reminder.ReminderStore
 import com.example.hamkit.data.reminder.RepeatMode
+import com.example.hamkit.data.reminder.SatellitePassLiveUpdateService
 import com.example.hamkit.data.satellite.AmsatStatusApiService
 import com.example.hamkit.data.satellite.AmsatPageScraper
 import com.example.hamkit.data.satellite.CategoryMergeResult
@@ -302,26 +303,34 @@ class MainViewModel : ViewModel() {
 
     /**
      * 实验页「发送测试过境通知」：走与真实过境提醒完全相同的链路
-     * （建渠道 → [ReminderNotificationHelper.showPassReminder]，含小米超级岛
-     * extras 附加逻辑），AOS 设为 15 秒后。在支持岛的小米设备上，该通知
-     * 会直接以超级岛/焦点通知形态出现——一个入口同时验证普通通知与岛形态。
+     * （建渠道 → Android 16+ 启动 [SatellitePassLiveUpdateService] 展示
+     * ProgressStyle 实时动态通知；旧系统或条件不满足时退回
+     * [ReminderNotificationHelper.showPassReminder] 静态通知）。
+     *
+     * AOS 设为 15 秒后、LOS 为 10 分钟后、TCA 为 AOS 后 3 分钟——
+     * 完整覆盖「即将入境 → 在境（含 TCA 打点）→ LOS 自动收起」全过程，
+     * 一个入口同时验证普通通知与 Live Update 形态。
      */
     fun sendTestPassNotification() {
         val now = System.currentTimeMillis()
+        val aos = now + 15_000L
         val item = ReminderItem(
             catalogNumber = TEST_CATALOG_NUMBER,
             name = "ISS（测试）",
-            aosTimeMillis = now + 15_000L,
-            losTimeMillis = now + 15_000L + 10 * 60 * 1000L,
+            aosTimeMillis = aos,
+            losTimeMillis = aos + 10 * 60 * 1000L,
             maxElevation = 42.0,
             aosAzimuth = 128,
             losAzimuth = 300,
             modes = listOf("FM"),
-            enabled = true
+            enabled = true,
+            maxElevationTimeMillis = aos + 3 * 60 * 1000L,
         )
         val helper = ReminderNotificationHelper(app)
         helper.createChannel(_reminderSettings.value)
-        helper.showPassReminder(item)
+        if (!SatellitePassLiveUpdateService.tryStart(app, item)) {
+            helper.showPassReminder(item)
+        }
     }
 
     /** 设置页进入「手环提醒」分组时刷新一次链路状态 */
@@ -1534,7 +1543,8 @@ class MainViewModel : ViewModel() {
                 aosAzimuth = sat.aosAzimuth,
                 losAzimuth = sat.losAzimuth,
                 modes = sat.modes,
-                enabled = true
+                enabled = true,
+                maxElevationTimeMillis = sat.maxElevationTime?.toEpochMilli() ?: 0L
             )
             val idx = updatedItems.indexOfFirst { it.catalogNumber == sat.catalogNumber }
             if (idx >= 0) {

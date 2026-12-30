@@ -1,5 +1,6 @@
 package com.example.hamkit.ui.screen.permission
 
+import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -29,6 +30,7 @@ import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -103,6 +105,15 @@ fun PermissionScreen() {
                 settingsLauncher.launch(manager.notificationSettingsIntent())
             }
         },
+        onLiveUpdates = {
+            // Android 16+ 实时动态通知设置页：并非所有设备都提供，缺失时退回应用通知设置
+            val launched = runCatching {
+                settingsLauncher.launch(manager.promotedNotificationSettingsIntent())
+            }.isSuccess
+            if (!launched) {
+                settingsLauncher.launch(manager.notificationSettingsIntent())
+            }
+        },
         onExactAlarm = {
             settingsLauncher.launch(manager.exactAlarmSettingsIntent())
         },
@@ -125,6 +136,7 @@ fun PermissionScreen() {
 private data class PermissionActions(
     val onLocation: () -> Unit,
     val onNotification: () -> Unit,
+    val onLiveUpdates: () -> Unit,
     val onExactAlarm: () -> Unit,
     val onBattery: () -> Unit,
     val onMicrophone: () -> Unit,
@@ -218,6 +230,15 @@ private fun PermissionScreenMiuix(
                         Icons.Default.Notifications,
                         actions.onNotification,
                     )
+                    if (Build.VERSION.SDK_INT >= 36) {
+                        PermissionRowMiuix(
+                            stringResource(R.string.permission_live_updates),
+                            state.promotedNotifications,
+                            required = false,
+                            Icons.Default.NotificationsActive,
+                            actions.onLiveUpdates,
+                        )
+                    }
                     PermissionRowMiuix(
                         stringResource(R.string.permission_exact_alarm),
                         state.exactAlarm,
@@ -369,6 +390,15 @@ private fun PermissionScreenMaterial(
                             Icons.Default.Notifications,
                             actions.onNotification,
                         )
+                        if (Build.VERSION.SDK_INT >= 36) {
+                            PermissionRowMaterial(
+                                stringResource(R.string.permission_live_updates),
+                                state.promotedNotifications,
+                                required = false,
+                                Icons.Default.NotificationsActive,
+                                actions.onLiveUpdates,
+                            )
+                        }
                         PermissionRowMaterial(
                             stringResource(R.string.permission_exact_alarm),
                             state.exactAlarm,

@@ -61,7 +61,8 @@ class ReminderReceiver : BroadcastReceiver() {
             aosAzimuth = intent.getIntExtra(EXTRA_AOS_AZ, 0),
             losAzimuth = intent.getIntExtra(EXTRA_LOS_AZ, 0),
             modes = intent.getStringArrayExtra(EXTRA_MODES)?.toList() ?: emptyList(),
-            enabled = true
+            enabled = true,
+            maxElevationTimeMillis = intent.getLongExtra(EXTRA_TCA, 0L)
         )
 
         val store = ReminderStore(context)
@@ -85,6 +86,9 @@ class ReminderReceiver : BroadcastReceiver() {
         // 此时残留广播不应再弹通知，也不应继续接力
         if (!settings.enabled || !isReminderEnabled(context, catalogNumber)) {
             ReminderScheduler(context).cancelForChannel(catalogNumber, channelEnum)
+            if (channelEnum == ReminderChannel.PHONE) {
+                SatellitePassLiveUpdateService.cancelSatellite(context, catalogNumber)
+            }
             return
         }
 
@@ -100,7 +104,11 @@ class ReminderReceiver : BroadcastReceiver() {
                 val helper = ReminderNotificationHelper(context)
                 // 渠道可能未创建（首次触发）或被用户修改，重新创建一次保证一致
                 helper.createChannel(settings)
-                helper.showPassReminder(item)
+                // Android 16+：优先启动前台服务推进 Live Update（准备入境 → 在境 → LOS 收尾）；
+                // 不满足条件（旧系统 / 后台启动受限）时退回一次性静态通知，保证不漏提醒。
+                if (!SatellitePassLiveUpdateService.tryStart(context, item)) {
+                    helper.showPassReminder(item)
+                }
             }
         } catch (e: Exception) {
             // 本次投递失败（如系统资源/ROM 异常）不能阻断下一次过境的接力
@@ -143,6 +151,8 @@ class ReminderReceiver : BroadcastReceiver() {
         const val EXTRA_MAX_EL = "max_el"
         const val EXTRA_AOS_AZ = "aos_az"
         const val EXTRA_LOS_AZ = "los_az"
+        /** TCA（最大仰角/过境最近点）时刻，用于 Live Update 进度条打点 */
+        const val EXTRA_TCA = "tca"
         const val EXTRA_MODES = "modes"
         /** 闹钟用途：手机通知 / 手环提醒 */
         const val EXTRA_CHANNEL = "channel"
