@@ -408,6 +408,34 @@
     <string name="morsecode_copied" translatable="false">已复制</string>
     <string name="morsecode_codec" translatable="false">摩斯电码编解码</string>
     <string name="morsecode_codec_desc" translatable="false">文本书写与摩斯电码的相互转换</string>
+    <!-- CW 页面优化补充文案 -->
+    <string name="cw_stats_title" translatable="false">练习统计</string>
+    <string name="cw_minutes_value" translatable="false">%1$d 分钟</string>
+    <string name="cw_average_accuracy" translatable="false">平均准确率</string>
+    <string name="cw_section_practice" translatable="false">练习模式</string>
+    <string name="cw_loading" translatable="false">加载中…</string>
+    <string name="cw_free_empty_hint" translatable="false">点击「生成练习文本」开始练习</string>
+    <string name="cw_morse_empty_hint" translatable="false">生成文本后显示</string>
+    <string name="cw_input_progress" translatable="false">已输入 %1$d / %2$d</string>
+    <string name="cw_result_title" translatable="false">抄收结果</string>
+    <string name="cw_result_pass" translatable="false">已达标，可以进入下一课</string>
+    <string name="cw_result_keep_going" translatable="false">准确率达到 80% 即可进入下一课</string>
+    <string name="cw_course_all_done" translatable="false">已完成本课程全部课时</string>
+    <string name="cw_generate_again" translatable="false">重新生成</string>
+    <string name="cw_playing" translatable="false">正在播放…</string>
+    <string name="cw_paused" translatable="false">已暂停</string>
+    <string name="cw_koch_course_desc" translatable="false">用 Koch 方法循序掌握 26 个字母与符号</string>
+    <string name="cw_code_group_desc" translatable="false">听辨 3 字符组合，提升反应速度</string>
+    <string name="cw_callsign_desc" translatable="false">抄收业余无线电呼号，模拟真实通联</string>
+    <string name="cw_text_training_desc" translatable="false">练习完整 CW 通联文本</string>
+    <string name="cw_lesson_koch_format" translatable="false">第 %1$d 课 · 学习字符：%2$s</string>
+    <string name="cw_lesson_group_format" translatable="false">第 %1$d 组 · 3 字符组合</string>
+    <string name="cw_lesson_callsign_format" translatable="false">第 %1$d 组 · 10 个呼号</string>
+    <string name="cw_lesson_text_format" translatable="false">第 %1$d 组 · CW 通联文本</string>
+    <string name="cw_lesson_percent_format" translatable="false">已完成 %1$d/%2$d · %3$d%%</string>
+    <string name="cw_codec_result" translatable="false">转换结果</string>
+    <string name="cw_codec_result_empty" translatable="false">转换结果将显示在这里</string>
+    <string name="cw_codec_clear" translatable="false">清空输入</string>
 
     <!-- APRS模块 -->
     <string name="aprs" translatable="false">APRS</string>

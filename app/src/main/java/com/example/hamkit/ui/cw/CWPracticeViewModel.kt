@@ -2,6 +2,7 @@ package com.example.hamkit.ui.cw
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.hamkit.R
 import com.example.hamkit.data.cw.CWProgress
 import com.example.hamkit.data.cw.CWProgressStore
 import com.example.hamkit.data.cw.CWSettings
@@ -51,6 +52,14 @@ class CWPracticeViewModel : ViewModel() {
     private val _accuracy = MutableStateFlow(0f)
     val accuracy: StateFlow<Float> = _accuracy.asStateFlow()
 
+    /** 是否已点击「检查结果」；未检查前不展示准确率卡片，避免输入过程中一直显示 0%。 */
+    private val _hasResult = MutableStateFlow(false)
+    val hasResult: StateFlow<Boolean> = _hasResult.asStateFlow()
+
+    /** 当前教程课时是否为该课程最后一课（最后一课不显示「下一课」）。 */
+    private val _isLastLesson = MutableStateFlow(false)
+    val isLastLesson: StateFlow<Boolean> = _isLastLesson.asStateFlow()
+
     private val _totalPracticeTime = MutableStateFlow(0)
     val totalPracticeTime: StateFlow<Int> = _totalPracticeTime.asStateFlow()
 
@@ -75,10 +84,10 @@ class CWPracticeViewModel : ViewModel() {
     val courseProgress: StateFlow<Map<Int, Float>> = _courseProgress.asStateFlow()
 
     private val courseNames = mapOf(
-        1 to "Koch课程",
-        2 to "字符组练习",
-        3 to "呼号训练",
-        4 to "文本训练"
+        1 to app.getString(R.string.koch_course),
+        2 to app.getString(R.string.code_group),
+        3 to app.getString(R.string.callsign_training),
+        4 to app.getString(R.string.text_training)
     )
 
     init {
@@ -124,6 +133,7 @@ class CWPracticeViewModel : ViewModel() {
         // 清空用户输入框，提供干净的学习环境
         _userInput.value = ""
         _accuracy.value = 0f
+        _hasResult.value = false
     }
 
     fun startPractice() {
@@ -132,6 +142,7 @@ class CWPracticeViewModel : ViewModel() {
         _isPlaying.value = true
         _isPaused.value = false
         _userInput.value = ""
+        _hasResult.value = false
 
         val settings = _settings.value
         player.playMorseCode(
@@ -203,6 +214,8 @@ class CWPracticeViewModel : ViewModel() {
 
     fun updateUserInput(input: String) {
         _userInput.value = input
+        // 修改输入后旧成绩失效，需重新检查
+        if (_hasResult.value) _hasResult.value = false
     }
 
     /**
@@ -228,6 +241,7 @@ class CWPracticeViewModel : ViewModel() {
         val maxLen = maxOf(currentText.length, userInput.length)
         val accuracy = correctCount.toFloat() / maxLen.toFloat() * 100f
         _accuracy.value = accuracy
+        _hasResult.value = true
 
         val courseId = _currentCourseId.value
         val lessonId = _currentLessonId.value
@@ -243,6 +257,7 @@ class CWPracticeViewModel : ViewModel() {
             progressStore.insertProgress(progress)
             // 达标后由用户点击"下一课"按钮触发 advanceCourseProgress，
             // 避免成绩刚显示就被清空，用户来不及看到结果
+            loadCourseProgress()
         }
     }
 
@@ -258,7 +273,9 @@ class CWPracticeViewModel : ViewModel() {
     fun generateTutorialText(courseId: Int) {
         _currentCourseId.value = courseId
         _currentLessonId.value = 1
-        _currentCourseTitle.value = courseNames[courseId] ?: "教程练习"
+        _currentCourseTitle.value = courseNames[courseId] ?: app.getString(R.string.tutorial_practice)
+        _hasResult.value = false
+        _isLastLesson.value = false
 
         viewModelScope.launch {
             val maxCompletedLesson = progressStore.getMaxCompletedLessonId(courseId)
@@ -275,6 +292,7 @@ class CWPracticeViewModel : ViewModel() {
             _morseCode.value = generator.toMorseCode(text)
             _userInput.value = ""
             _accuracy.value = 0f
+            _hasResult.value = false
             updateLessonInfo()
             loadCourseProgress()
         }
@@ -284,10 +302,14 @@ class CWPracticeViewModel : ViewModel() {
      * 重置指定课程的进度并从第 1 课重新开始。
      */
     fun resetCourseProgress(courseId: Int) {
-        _courseProgress.value = _courseProgress.value.toMutableMap().apply {
-            put(courseId, 0f)
+        viewModelScope.launch {
+            // 真正清掉该课程的历史记录，否则重新加载进度时旧进度又会被读回来
+            progressStore.deleteCourseProgress(courseId)
+            _courseProgress.value = _courseProgress.value.toMutableMap().apply {
+                put(courseId, 0f)
+            }
+            generateTutorialText(courseId)
         }
-        generateTutorialText(courseId)
     }
 
     /**
@@ -321,12 +343,13 @@ class CWPracticeViewModel : ViewModel() {
         val lessonId = _currentLessonId.value
 
         _currentLessonInfo.value = when (courseId) {
-            1 -> "Koch课程 第${lessonId}课 - 学习字符: ${generator.getKochLessonChars(lessonId)}"
-            2 -> "字符组练习 第${lessonId}组 - 3字符组合"
-            3 -> "呼号训练 第${lessonId}组 - 10个呼号"
-            4 -> "文本训练 第${lessonId}组 - CW通联文本"
+            1 -> app.getString(R.string.cw_lesson_koch_format, lessonId, generator.getKochLessonChars(lessonId))
+            2 -> app.getString(R.string.cw_lesson_group_format, lessonId)
+            3 -> app.getString(R.string.cw_lesson_callsign_format, lessonId)
+            4 -> app.getString(R.string.cw_lesson_text_format, lessonId)
             else -> ""
         }
+        _isLastLesson.value = courseId > 0 && lessonId >= getMaxLessonsForCourse(courseId)
     }
 
     /**
@@ -352,6 +375,7 @@ class CWPracticeViewModel : ViewModel() {
             _morseCode.value = generator.toMorseCode(text)
             _userInput.value = ""
             _accuracy.value = 0f
+            _hasResult.value = false
             updateLessonInfo()
         }
 

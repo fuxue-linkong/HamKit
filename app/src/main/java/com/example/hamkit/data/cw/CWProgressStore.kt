@@ -37,8 +37,11 @@ interface CWProgressDao {
     @Query("SELECT * FROM cw_progress ORDER BY completedAt DESC LIMIT 1")
     fun getLatestProgress(): Flow<CWProgress?>
 
-    @Query("SELECT COUNT(*) FROM cw_progress WHERE courseId = :courseId AND accuracy >= 80")
+    @Query("SELECT COUNT(DISTINCT lessonId) FROM cw_progress WHERE courseId = :courseId AND accuracy >= 80")
     suspend fun getCompletedLessonCount(courseId: Int): Int
+
+    @Query("DELETE FROM cw_progress WHERE courseId = :courseId")
+    suspend fun deleteByCourse(courseId: Int)
 }
 
 @Database(entities = [CWProgress::class], version = 1)
@@ -92,5 +95,9 @@ class CWProgressStore private constructor(private val dao: CWProgressDao) {
 
     suspend fun getCompletedLessonCount(courseId: Int): Int {
         return dao.getCompletedLessonCount(courseId)
+    }
+
+    suspend fun deleteCourseProgress(courseId: Int) {
+        dao.deleteByCourse(courseId)
     }
 }
