@@ -13,6 +13,7 @@
     <string name="permission_overlay">Overlay</string>
     <string name="permission_location">Location</string>
     <string name="permission_exact_alarm">Exact Alarms</string>
+    <string name="permission_live_updates">Live Updates</string>
     <string name="permission_granted">Granted</string>
     <string name="permission_required">Required</string>
     <string name="permission_optional">Optional</string>
@@ -312,6 +313,13 @@
     <string name="reminder_notification_title" translatable="false">%1$s 即将过境</string>
     <string name="reminder_notification_content" translatable="false">AOS: %1$s | 仰角: %2$d° | 入境方位: %3$d° | 模式: %4$s</string>
     <string name="reminder_notification_sub" translatable="false">LOS: %1$s | AOS UTC: %2$s</string>
+    <!-- Android 16+ 卫星过境 Live Update（实时动态通知） -->
+    <string name="reminder_live_title_approaching" translatable="false">%1$s 即将过境</string>
+    <string name="reminder_live_title_in_pass" translatable="false">%1$s 正在过境</string>
+    <string name="reminder_live_content_approaching" translatable="false">距入境 %1$s · AOS %2$s · 最大仰角 %3$s</string>
+    <string name="reminder_live_content_in_pass" translatable="false">距出境 %1$s · 最大仰角 %2$s</string>
+    <string name="reminder_live_content_in_pass_tca" translatable="false">距出境 %1$s · 最大仰角 %2$s（%3$s 峰值）</string>
+    <string name="reminder_live_sub" translatable="false">AOS %1$s → LOS %2$s</string>
     <string name="reminder_auto_added_title" translatable="false">已自动添加提醒</string>
     <string name="reminder_auto_added_text" translatable="false">%1$s：下次过境 %2$s，已添加提醒</string>
     <string name="reminder_permission_required" translatable="false">需要通知权限才能显示提醒，请前往系统设置开启</string>
@@ -322,7 +330,7 @@
     <string name="lab_desc" translatable="false">以下功能尚在试验阶段，可能不稳定或仅在特定设备上生效。欢迎反馈使用体验。</string>
     <string name="lab_entry_desc" translatable="false">手环提醒、超级岛与各类测试入口</string>
     <string name="lab_test_pass_notification" translatable="false">发送测试过境通知</string>
-    <string name="lab_test_pass_notification_desc" translatable="false">立即弹出一条模拟 ISS 过境的通知，用于验证通知与超级岛形态</string>
+    <string name="lab_test_pass_notification_desc" translatable="false">立即弹出一条模拟 ISS 过境的通知：Android 16+ 展示 Live Update 实时推进（15 秒后入境），旧系统展示普通通知</string>
 
     <!-- 卫星数据设置（Phase 3/4） -->
     <string name="satellite_section_title" translatable="false">卫星数据</string>

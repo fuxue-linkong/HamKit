@@ -311,6 +311,8 @@ class ReminderScheduler(private val context: Context) {
     fun cancel(catalogNumber: Int) {
         cancelPhone(catalogNumber)
         cancelWearable(catalogNumber)
+        // 同时收起可能正在推进的过境 Live Update（关闭提醒/删除提醒项/关闭总开关）
+        SatellitePassLiveUpdateService.cancelSatellite(context, catalogNumber)
     }
 
     /** 只取消手机通知闹钟 */
@@ -377,6 +379,8 @@ class ReminderScheduler(private val context: Context) {
             putExtra(ReminderReceiver.EXTRA_MAX_EL, item.maxElevation)
             putExtra(ReminderReceiver.EXTRA_AOS_AZ, item.aosAzimuth)
             putExtra(ReminderReceiver.EXTRA_LOS_AZ, item.losAzimuth)
+            // TCA 用于 Android 16+ Live Update 进度条的峰值仰角打点
+            putExtra(ReminderReceiver.EXTRA_TCA, item.maxElevationTimeMillis)
             // modes 用 String 数组传递
             putExtra(ReminderReceiver.EXTRA_MODES, item.modes.toTypedArray())
         }

@@ -16,6 +16,8 @@
     <!-- APRS 前台 Service：连接期间保活 -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
+    <!-- 卫星过境 Live Update 前台服务（Android 16+ 实时动态通知进度推进，specialUse 类型无时长配额） -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
 
     <!--
       SSTV 播放捕获（Android 10+）：解码其它应用正在播放的音频需要 MediaProjection，
@@ -115,6 +117,20 @@
             android:name=".data.sstv.SstvCaptureService"
             android:exported="false"
             android:foregroundServiceType="mediaProjection" />
+
+        <!--
+          卫星过境 Live Update 前台服务（Android 16 / API 36+）：
+          在「即将入境 → 在境 → LOS」期间持续更新 ProgressStyle 进度条与状态栏芯片，
+          LOS 或用户划掉通知后自行停止。仅过境窗口内短暂运行（一般 < 30 分钟）。
+        -->
+        <service
+            android:name=".data.reminder.SatellitePassLiveUpdateService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="satellite_pass_live_update" />
+        </service>
 
         <!-- 接收 AlarmManager 触发的过境提醒广播 -->
         <receiver

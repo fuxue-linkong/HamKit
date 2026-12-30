@@ -10,6 +10,7 @@
     <string name="permission_overlay">悬浮窗</string>
     <string name="permission_location">定位权限</string>
     <string name="permission_exact_alarm">精确闹钟</string>
+    <string name="permission_live_updates">实时动态通知</string>
     <string name="permission_granted">已授权</string>
     <string name="permission_required">必需</string>
     <string name="permission_optional">可选</string>
