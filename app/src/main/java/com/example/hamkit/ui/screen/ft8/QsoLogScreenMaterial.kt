@@ -1,6 +1,5 @@
 package com.example.hamkit.ui.screen.ft8
 
-import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
@@ -12,9 +11,11 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
@@ -34,10 +35,11 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.imeNestedScroll
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.only
@@ -52,8 +54,9 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -64,7 +67,6 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.FilterList
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -83,7 +85,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarResult
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -107,19 +108,17 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
-import androidx.core.content.FileProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.hamkit.R
 import com.example.hamkit.data.ft8.Ft8Band
@@ -128,22 +127,18 @@ import com.example.hamkit.data.qso.AdifExporter
 import com.example.hamkit.data.qso.QsoExportFormat
 import com.example.hamkit.data.qso.QsoExporter
 import com.example.hamkit.ui.applicationScopedViewModel
+import com.example.hamkit.ui.theme.LocalMotionScale
+import com.example.hamkit.ui.theme.Motions
+import com.example.hamkit.ui.theme.Radii
+import com.example.hamkit.ui.theme.withMotionScale
 import com.example.hamkit.ui.util.QsoLogEvent
 import com.example.hamkit.ui.util.QsoLogEventTracker
-import com.example.hamkit.ui.viewmodel.DeletedRecordBuffer
 import com.example.hamkit.ui.viewmodel.QsoCallsignMatchMode
 import com.example.hamkit.ui.viewmodel.QsoExportScope
 import com.example.hamkit.ui.viewmodel.QsoLogUiState
 import com.example.hamkit.ui.viewmodel.QsoLogViewModel
 import com.example.hamkit.ui.viewmodel.QsoTimeRange
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import java.io.File
-import com.example.hamkit.ui.theme.LocalMotionScale
-import com.example.hamkit.ui.theme.Motions
-import com.example.hamkit.ui.theme.Radii
-import com.example.hamkit.ui.theme.withMotionScale
 
 /**
  * QSO 通联日志（Material 3 风格）。
@@ -151,7 +146,6 @@ import com.example.hamkit.ui.theme.withMotionScale
  * 与 [QsoLogScreenMiuix] 结构与行为完全等价：筛选（呼号 / 频段 / 时间范围）、记录列表与
  * 三态空态、新增 / 编辑 / 删除（可撤销）、长按多选 / 批量删除与导出所选、
  * ADIF-XML 的保存到文件与分享。
- * 文件导出链路（CreateDocument 往返时记住格式与范围、FileProvider 分享）逐字保持原逻辑。
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -160,9 +154,11 @@ fun QsoLogScreenMaterial(
 ) {
     val viewModel = applicationScopedViewModel<QsoLogViewModel>()
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val pendingDelete by viewModel.pendingDelete.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val motion = LocalMotionScale.current
+    val dismissInput = rememberImeDismisser()
     val haptics = LocalHapticFeedback.current
 
     // null = 关闭；record.id == 0 → 新增
@@ -192,19 +188,26 @@ fun QsoLogScreenMaterial(
     }
     BackHandler(enabled = filterExpanded && !selectionActive) {
         filterExpanded = false
+        dismissInput()
     }
 
     LaunchedEffect(selectionActive) {
-        if (selectionActive) multiselectHintShown = true
+        if (selectionActive) {
+            multiselectHintShown = true
+            filterExpanded = false
+            dismissInput()
+        }
     }
 
     fun enterSelection(record: Ft8QsoRecord) {
         haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+        dismissInput()
         viewModel.startSelection(record.id)
     }
 
     /** 打开新增记录弹窗（埋点 + 空记录） */
     val startAddRecord = {
+        dismissInput()
         QsoLogEventTracker.log(QsoLogEvent.RecordAddStarted)
         editingRecord = Ft8QsoRecord(id = 0, callsign = "", grid = null)
     }
@@ -212,28 +215,22 @@ fun QsoLogScreenMaterial(
     // 删除即生效 + Snackbar 撤销：缓冲超时由 ViewModel 管理（DeletedRecordBuffer 10 秒）
     val snackbarHostState = remember { androidx.compose.material3.SnackbarHostState() }
     val undoText = stringResource(R.string.qso_log_undo)
-    LaunchedEffect(Unit) {
-        viewModel.pendingDelete.collect { pending ->
-            if (pending == null) return@collect
-            val message = if (pending.items.size == 1) {
-                context.getString(
-                    R.string.qso_log_deleted_snackbar,
-                    pending.items.first().callsign,
-                )
-            } else {
-                context.getString(R.string.qso_log_deleted_many_snackbar, pending.items.size)
+    LaunchedEffect(pendingDelete) {
+        val pending = pendingDelete
+        snackbarHostState.currentSnackbarData?.dismiss()
+        if (pending == null) return@LaunchedEffect
+        val message = buildDeletedSnackbarMessage(context, pending)
+        val result = snackbarHostState.showSnackbar(
+            message = message,
+            actionLabel = undoText,
+            duration = SnackbarDuration.Long,
+        )
+        when (result) {
+            SnackbarResult.ActionPerformed -> {
+                if (viewModel.pendingDelete.value === pending) viewModel.undoDelete()
             }
-            scope.launch {
-                val result = snackbarHostState.showSnackbar(
-                    message = message,
-                    actionLabel = undoText,
-                    duration = SnackbarDuration.Long,
-                )
-                if (result == SnackbarResult.ActionPerformed) {
-                    viewModel.undoDelete()
-                } else if (result == SnackbarResult.Dismissed) {
-                    viewModel.dismissPendingDelete()
-                }
+            SnackbarResult.Dismissed -> {
+                if (viewModel.pendingDelete.value === pending) viewModel.dismissPendingDelete()
             }
         }
     }
@@ -243,21 +240,21 @@ fun QsoLogScreenMaterial(
     var pendingScope by remember { mutableStateOf(QsoExportScope.FILTERED) }
     val exportSavedText = stringResource(R.string.qso_export_saved)
     val exportFailedText = stringResource(R.string.qso_log_export_failed)
+    val shareFailedText = stringResource(R.string.qso_log_export_share_failed)
 
     val writeSavedExport: (Uri) -> Unit = { uri ->
         val format = pendingFormat
         val exportScope = pendingScope
-        scope.launch(Dispatchers.IO) {
-            val content = viewModel.buildExport(format, exportScope)
-            val written = runCatching {
-                context.contentResolver.openOutputStream(uri)?.use { output ->
-                    output.write(content.toByteArray(Charsets.UTF_8))
-                }
-            }.getOrNull() != null
+        scope.launch {
+            val written = writeQsoExport(
+                context = context,
+                uri = uri,
+                viewModel = viewModel,
+                format = format,
+                scope = exportScope,
+            )
             if (!written) {
-                withContext(Dispatchers.Main) {
-                    Toast.makeText(context, exportFailedText, Toast.LENGTH_SHORT).show()
-                }
+                Toast.makeText(context, exportFailedText, Toast.LENGTH_SHORT).show()
                 return@launch
             }
             // 埋点：文件写入成功
@@ -268,9 +265,7 @@ fun QsoLogScreenMaterial(
                     viewModel.exportCount(exportScope),
                 )
             )
-            withContext(Dispatchers.Main) {
-                Toast.makeText(context, exportSavedText, Toast.LENGTH_SHORT).show()
-            }
+            Toast.makeText(context, exportSavedText, Toast.LENGTH_SHORT).show()
         }
     }
     val saveAdifLauncher = rememberLauncherForActivityResult(
@@ -283,24 +278,25 @@ fun QsoLogScreenMaterial(
     val shareText = stringResource(R.string.qso_export_share)
     val shareExport: (QsoExportFormat, QsoExportScope) -> Unit = { format, exportScope ->
         scope.launch {
-            val content = viewModel.buildExport(format, exportScope)
-            // 分享走 FileProvider：缓存目录文件不能直接以 file:// 暴露给外部应用
-            val file = File(context.cacheDir, QsoExporter.suggestFilename(format))
-            withContext(Dispatchers.IO) { file.writeText(content, Charsets.UTF_8) }
-            val uri = FileProvider.getUriForFile(
-                context, "${context.packageName}.fileprovider", file
+            val shared = shareQsoExport(
+                context = context,
+                viewModel = viewModel,
+                format = format,
+                scope = exportScope,
+                chooserTitle = shareText,
             )
-            val shareIntent = Intent(Intent.ACTION_SEND).apply {
-                putExtra(Intent.EXTRA_STREAM, uri)
-                setDataAndType(uri, format.mimeType)
-                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            if (!shared) {
+                Toast.makeText(context, shareFailedText, Toast.LENGTH_SHORT).show()
             }
-            context.startActivity(Intent.createChooser(shareIntent, shareText))
         }
     }
 
     val scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior(rememberTopAppBarState())
     val gridState = rememberLazyGridState()
+    // 兜底：列表开始滚动时收掉任何残留的焦点/键盘
+    LaunchedEffect(gridState.isScrollInProgress) {
+        if (gridState.isScrollInProgress) dismissInput()
+    }
 
     // 埋点：进入页面记录 screen_enter，离开时记录 screen_duration（停留时长 + 操作计数）
     DisposableEffect(Unit) {
@@ -380,22 +376,11 @@ fun QsoLogScreenMaterial(
                             IconButton(onClick = onNavigateBack) {
                                 Icon(
                                     imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                                    contentDescription = null,
+                                    contentDescription = stringResource(R.string.back),
                                 )
                             }
                         },
                         actions = {
-                            IconButton(onClick = { filterExpanded = !filterExpanded }) {
-                                Icon(
-                                    Icons.Rounded.FilterList,
-                                    contentDescription = stringResource(R.string.qso_log_filter_title),
-                                    tint = if (filterExpanded) {
-                                        MaterialTheme.colorScheme.primary
-                                    } else {
-                                        MaterialTheme.colorScheme.onSurfaceVariant
-                                    },
-                                )
-                            }
                             IconButton(onClick = {
                                 QsoLogEventTracker.log(QsoLogEvent.ExportOpened)
                                 exportSelectedOnly = false
@@ -449,43 +434,57 @@ fun QsoLogScreenMaterial(
                 start = 16.dp,
                 end = 16.dp,
                 top = 8.dp,
-                bottom = innerPadding.calculateBottomPadding() + 96.dp,
+                bottom = innerPadding.calculateBottomPadding() +
+                    if (selectionActive) 16.dp else 96.dp,
             )
 
             if (isWide) {
-                // 宽屏：左侧常驻筛选侧栏 + 右侧双列记录列表
+                // 宽屏：左侧常驻筛选侧栏 + 右侧自适应多列记录列表
                 Row(Modifier.fillMaxSize()) {
-                    Box(
-                        modifier = Modifier
-                            .width(300.dp)
-                            .fillMaxSize()
-                            .background(MaterialTheme.colorScheme.surface),
+                    AnimatedVisibility(
+                        visible = !selectionActive,
+                        enter = expandHorizontally(
+                            animationSpec = Motions.standard<IntSize>().withMotionScale(motion),
+                        ) + fadeIn(animationSpec = Motions.standard<Float>().withMotionScale(motion)),
+                        exit = shrinkHorizontally(
+                            animationSpec = Motions.standard<IntSize>().withMotionScale(motion),
+                        ) + fadeOut(animationSpec = Motions.exit<Float>().withMotionScale(motion)),
                     ) {
-                        QsoFilterSidebarMaterial(
-                            uiState = uiState,
-                            onCallsignChange = viewModel::setFilterCallsign,
-                            onMatchModeChange = viewModel::setCallsignMatchMode,
-                            onBandChange = viewModel::setFilterBand,
-                            onTimeRangeChange = viewModel::setTimeRange,
-                            onCustomRangeRequest = { showCustomRangeDialog = true },
-                            onClearFilters = viewModel::clearFilters,
-                            modifier = Modifier.fillMaxSize(),
-                        )
+                        Row(Modifier.fillMaxHeight()) {
+                            Box(
+                                modifier = Modifier
+                                    .width(280.dp)
+                                    .fillMaxHeight()
+                                    .background(MaterialTheme.colorScheme.surface),
+                            ) {
+                                QsoFilterSidebarMaterial(
+                                    uiState = uiState,
+                                    onCallsignChange = viewModel::setFilterCallsign,
+                                    onMatchModeChange = viewModel::setCallsignMatchMode,
+                                    onBandChange = viewModel::setFilterBand,
+                                    onTimeRangeChange = viewModel::setTimeRange,
+                                    onCustomRangeRequest = { showCustomRangeDialog = true },
+                                    onClearFilters = viewModel::clearFilters,
+                                    onSearchDone = dismissInput,
+                                    modifier = Modifier.fillMaxSize(),
+                                )
+                            }
+                            VerticalDivider(
+                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                            )
+                        }
                     }
-                    // 侧栏与列表之间的分隔线，明确两栏边界
-                    VerticalDivider(
-                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
-                    )
                     QsoRecordGridMaterial(
                         uiState = uiState,
                         gridState = gridState,
                         contentPadding = listContentPadding,
                         selectionActive = selectionActive,
                         showMultiselectHint = !multiselectHintShown,
+                        showFab = pendingDelete == null,
                         itemFadeIn = itemFadeIn,
                         itemFadeOut = itemFadeOut,
                         itemPlacement = itemPlacement,
-                        columns = 2,
+                        gridCells = GridCells.Adaptive(minSize = 260.dp),
                         onRecordClick = { record ->
                             QsoLogEventTracker.log(
                                 QsoLogEvent.RecordEditOpened(record.id, isAdd = false)
@@ -503,28 +502,49 @@ fun QsoLogScreenMaterial(
             } else {
                 // 窄屏：列表上方的可折叠筛选栏 + 单列记录列表
                 Column(Modifier.fillMaxSize()) {
-                    QsoFilterBarMaterial(
-                        uiState = uiState,
-                        expanded = filterExpanded,
-                        onExpandedChange = { filterExpanded = it },
-                        onCallsignChange = viewModel::setFilterCallsign,
-                        onMatchModeChange = viewModel::setCallsignMatchMode,
-                        onBandChange = viewModel::setFilterBand,
-                        onTimeRangeChange = viewModel::setTimeRange,
-                        onCustomRangeRequest = { showCustomRangeDialog = true },
-                        onClearFilters = viewModel::clearFilters,
-                        onClearCallsign = { viewModel.setFilterCallsign("") },
-                    )
+                    AnimatedVisibility(
+                        visible = !selectionActive,
+                        enter = expandVertically(
+                            animationSpec = Motions.standard<IntSize>().withMotionScale(motion),
+                        ) + fadeIn(animationSpec = Motions.standard<Float>().withMotionScale(motion)),
+                        exit = shrinkVertically(
+                            animationSpec = Motions.standard<IntSize>().withMotionScale(motion),
+                        ) + fadeOut(animationSpec = Motions.exit<Float>().withMotionScale(motion)),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 4.dp),
+                        ) {
+                            QsoFilterBarMaterial(
+                                uiState = uiState,
+                                expanded = filterExpanded,
+                                onExpandedChange = { expanded ->
+                                    if (!expanded) dismissInput()
+                                    filterExpanded = expanded
+                                },
+                                onCallsignChange = viewModel::setFilterCallsign,
+                                onMatchModeChange = viewModel::setCallsignMatchMode,
+                                onBandChange = viewModel::setFilterBand,
+                                onTimeRangeChange = viewModel::setTimeRange,
+                                onCustomRangeRequest = { showCustomRangeDialog = true },
+                                onClearFilters = viewModel::clearFilters,
+                                onClearCallsign = { viewModel.setFilterCallsign("") },
+                                onSearchDone = dismissInput,
+                            )
+                        }
+                    }
                     QsoRecordGridMaterial(
                         uiState = uiState,
                         gridState = gridState,
                         contentPadding = listContentPadding,
                         selectionActive = selectionActive,
                         showMultiselectHint = !multiselectHintShown,
+                        showFab = pendingDelete == null,
                         itemFadeIn = itemFadeIn,
                         itemFadeOut = itemFadeOut,
                         itemPlacement = itemPlacement,
-                        columns = 1,
+                        gridCells = GridCells.Fixed(1),
                         onRecordClick = { record ->
                             QsoLogEventTracker.log(
                                 QsoLogEvent.RecordEditOpened(record.id, isAdd = false)
@@ -627,6 +647,7 @@ fun QsoLogScreenMaterial(
             filterBand = uiState.filterBand,
             timeRange = uiState.timeRange,
             customRange = uiState.customRange,
+            callsignMatchMode = uiState.callsignMatchMode,
             onSaveToFile = { format, exportScope ->
                 pendingFormat = format
                 pendingScope = exportScope
@@ -651,9 +672,8 @@ fun QsoLogScreenMaterial(
 }
 
 /**
- * 记录列表：窄屏单列 / 宽屏双列；顶部可带一条多选提示；底部带悬浮「记一笔」按钮。
+ * 记录列表：窄屏单列 / 宽屏自适应多列；顶部可带一条多选提示；底部带悬浮「记一笔」按钮。
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun QsoRecordGridMaterial(
     uiState: QsoLogUiState,
@@ -661,10 +681,11 @@ private fun QsoRecordGridMaterial(
     contentPadding: PaddingValues,
     selectionActive: Boolean,
     showMultiselectHint: Boolean,
+    showFab: Boolean,
     itemFadeIn: FiniteAnimationSpec<Float>,
     itemFadeOut: FiniteAnimationSpec<Float>,
     itemPlacement: FiniteAnimationSpec<IntOffset>,
-    columns: Int,
+    gridCells: GridCells,
     onRecordClick: (Ft8QsoRecord) -> Unit,
     onRecordLongClick: (Ft8QsoRecord) -> Unit,
     onToggleSelection: (Long) -> Unit,
@@ -675,7 +696,7 @@ private fun QsoRecordGridMaterial(
 ) {
     Box(modifier = modifier.fillMaxSize()) {
         LazyVerticalGrid(
-            columns = GridCells.Fixed(columns),
+            columns = gridCells,
             state = gridState,
             modifier = Modifier
                 .fillMaxSize()
@@ -741,7 +762,7 @@ private fun QsoRecordGridMaterial(
             }
         }
 
-        if (!selectionActive) {
+        if (!selectionActive && showFab) {
             ExtendedFloatingActionButton(
                 onClick = onAddClick,
                 containerColor = MaterialTheme.colorScheme.primary,
@@ -761,7 +782,7 @@ private fun QsoRecordGridMaterial(
 }
 
 /**
- * 空态：区分「一条记录都没有」「筛选后为空」「呼号搜不到」三种，各自给出明确的下一步动作。
+ * 空态：区分「一条记录都没有」「仅呼号搜不到」「筛选组合无结果」三种，各自给出明确的下一步动作。
  */
 @Composable
 private fun QsoEmptyStateMaterial(
@@ -770,33 +791,32 @@ private fun QsoEmptyStateMaterial(
     onClearFilters: () -> Unit,
     onClearCallsign: () -> Unit,
 ) {
-    val hasAnyRecord = uiState.totalCount > 0
-    val searching = uiState.filterCallsign.isNotBlank()
-
     val title: String
     val subtitle: String
     val actionText: String
     val action: () -> Unit
 
-    when {
-        !hasAnyRecord -> {
+    when (qsoEmptyStateKind(uiState)) {
+        QsoEmptyKind.NoRecords -> {
             title = stringResource(R.string.qso_log_empty_title)
             subtitle = stringResource(R.string.qso_log_empty_subtitle)
             actionText = stringResource(R.string.qso_log_empty_action)
             action = onAddClick
         }
 
-        searching -> {
+        QsoEmptyKind.CallsignOnlyNoMatch -> {
+            val callsign = uiState.filterCallsign.trim().uppercase()
             title = stringResource(R.string.qso_log_search_empty_title)
-            subtitle = stringResource(
-                R.string.qso_log_search_empty_subtitle,
-                uiState.filterCallsign.trim().uppercase(),
-            )
+            subtitle = if (uiState.callsignMatchMode == QsoCallsignMatchMode.EXACT) {
+                stringResource(R.string.qso_log_search_empty_subtitle_exact, callsign)
+            } else {
+                stringResource(R.string.qso_log_search_empty_subtitle_prefix, callsign)
+            }
             actionText = stringResource(R.string.qso_log_search_empty_action)
             action = onClearCallsign
         }
 
-        else -> {
+        QsoEmptyKind.NoMatch -> {
             title = stringResource(R.string.qso_log_no_match_title)
             subtitle = stringResource(R.string.qso_log_no_match_subtitle)
             actionText = stringResource(R.string.qso_log_no_match_action)
@@ -836,7 +856,6 @@ private fun QsoEmptyStateMaterial(
  * 窄屏筛选栏：呼号搜索框常驻（位于滚动列表之外，滑动不会唤起键盘），
  * 其余条件收在可展开区域；折叠时用 chip 摊开已生效的条件。
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun QsoFilterBarMaterial(
     uiState: QsoLogUiState,
@@ -849,6 +868,7 @@ private fun QsoFilterBarMaterial(
     onCustomRangeRequest: () -> Unit,
     onClearFilters: () -> Unit,
     onClearCallsign: () -> Unit,
+    onSearchDone: () -> Unit,
 ) {
     val chips = buildQsoFilterChips(
         uiState = uiState,
@@ -857,6 +877,16 @@ private fun QsoFilterBarMaterial(
         onClearTime = { onTimeRangeChange(QsoTimeRange.ALL) },
     )
     val activeCount = qsoActiveFilterCount(uiState)
+    val toggleLabel = if (expanded) {
+        stringResource(R.string.qso_log_filter_collapse)
+    } else {
+        stringResource(R.string.qso_log_filter_expand)
+    }
+    val toggleDescription = if (activeCount > 0) {
+        "$toggleLabel，${stringResource(R.string.qso_log_filter_active_count, activeCount)}"
+    } else {
+        toggleLabel
+    }
 
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -869,6 +899,7 @@ private fun QsoFilterBarMaterial(
                 QsoCallsignSearchFieldMaterial(
                     value = uiState.filterCallsign,
                     onValueChange = onCallsignChange,
+                    onSearchDone = onSearchDone,
                     modifier = Modifier.weight(1f),
                 )
                 Spacer(Modifier.width(6.dp))
@@ -876,13 +907,7 @@ private fun QsoFilterBarMaterial(
                     IconButton(onClick = { onExpandedChange(!expanded) }) {
                         Icon(
                             Icons.Rounded.FilterList,
-                            contentDescription = stringResource(
-                                if (expanded) {
-                                    R.string.qso_log_filter_collapse
-                                } else {
-                                    R.string.qso_log_filter_expand
-                                }
-                            ),
+                            contentDescription = toggleDescription,
                             tint = if (expanded || activeCount > 0) {
                                 MaterialTheme.colorScheme.primary
                             } else {
@@ -931,17 +956,13 @@ private fun QsoFilterSidebarMaterial(
     onTimeRangeChange: (QsoTimeRange) -> Unit,
     onCustomRangeRequest: () -> Unit,
     onClearFilters: () -> Unit,
+    onSearchDone: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val chips = buildQsoFilterChips(
-        uiState = uiState,
-        onClearCallsign = { onCallsignChange("") },
-        onClearBand = { onBandChange(null) },
-        onClearTime = { onTimeRangeChange(QsoTimeRange.ALL) },
-    )
-
     Column(
-        modifier = modifier.padding(horizontal = 12.dp, vertical = 12.dp),
+        modifier = modifier
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 12.dp, vertical = 12.dp),
     ) {
         Text(
             text = stringResource(R.string.qso_log_filter_title),
@@ -952,6 +973,7 @@ private fun QsoFilterSidebarMaterial(
         QsoCallsignSearchFieldMaterial(
             value = uiState.filterCallsign,
             onValueChange = onCallsignChange,
+            onSearchDone = onSearchDone,
             modifier = Modifier.fillMaxWidth(),
         )
         Spacer(Modifier.height(10.dp))
@@ -963,30 +985,43 @@ private fun QsoFilterSidebarMaterial(
             onCustomRangeRequest = onCustomRangeRequest,
             onClearFilters = onClearFilters,
         )
-        if (chips.isNotEmpty()) {
-            Spacer(Modifier.height(12.dp))
-            QsoFilterChipRowMaterial(chips = chips)
-        }
     }
 }
 
-/** 呼号搜索框（筛选与搜索共用） */
+/** 呼号搜索框（筛选与搜索共用，含内联清除按钮与键盘搜索动作） */
 @Composable
 private fun QsoCallsignSearchFieldMaterial(
     value: String,
     onValueChange: (String) -> Unit,
+    onSearchDone: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val clearLabel = stringResource(R.string.qso_log_search_clear)
     OutlinedTextField(
         value = value,
-        onValueChange = { newValue ->
-            onValueChange(newValue.uppercase().filter { it.isLetterOrDigit() }.take(12))
-        },
+        onValueChange = { newValue -> onValueChange(sanitizeCallsignInput(newValue)) },
         label = { Text(stringResource(R.string.qso_log_filter_callsign)) },
         placeholder = { Text(stringResource(R.string.qso_log_filter_callsign_hint)) },
+        trailingIcon = if (value.isNotEmpty()) {
+            {
+                IconButton(onClick = { onValueChange("") }) {
+                    Icon(
+                        Icons.Rounded.Close,
+                        contentDescription = clearLabel,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+            }
+        } else {
+            null
+        },
         modifier = modifier,
         singleLine = true,
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii),
+        keyboardOptions = KeyboardOptions(
+            keyboardType = KeyboardType.Ascii,
+            imeAction = ImeAction.Search,
+        ),
+        keyboardActions = KeyboardActions(onSearch = { onSearchDone() }),
     )
 }
 
@@ -1077,27 +1112,29 @@ private fun QsoFilterControlsMaterial(
 }
 
 /** 已生效筛选条件的 chip 行（每个 chip 可单独清除） */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun QsoFilterChipRowMaterial(chips: List<QsoFilterChip>) {
+    val clearLabel = stringResource(R.string.qso_log_filter_clear_chip)
     FlowRow(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         chips.forEach { chip ->
-            QsoFilterChipMaterial(chip = chip)
+            QsoFilterChipMaterial(chip = chip, clearLabel = clearLabel)
         }
     }
 }
 
 @Composable
-private fun QsoFilterChipMaterial(chip: QsoFilterChip) {
+private fun QsoFilterChipMaterial(chip: QsoFilterChip, clearLabel: String) {
     Row(
         modifier = Modifier
+            .heightIn(min = 32.dp)
             .clip(RoundedCornerShape(Radii.Badge))
             .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.10f))
-            .padding(start = 8.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+            .clickable(onClickLabel = clearLabel, onClick = chip.onClear)
+            .padding(start = 10.dp, end = 8.dp, top = 4.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
@@ -1105,21 +1142,13 @@ private fun QsoFilterChipMaterial(chip: QsoFilterChip) {
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.primary,
         )
-        Spacer(Modifier.width(2.dp))
-        Box(
-            modifier = Modifier
-                .size(18.dp)
-                .clip(CircleShape)
-                .clickable(onClick = chip.onClear),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                Icons.Rounded.Close,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(12.dp),
-            )
-        }
+        Spacer(Modifier.width(3.dp))
+        Icon(
+            Icons.Rounded.Close,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(14.dp),
+        )
     }
 }
 
@@ -1128,7 +1157,7 @@ private fun QsoFilterChipMaterial(chip: QsoFilterChip) {
 private fun QsoCountBadgeMaterial(count: Int, modifier: Modifier = Modifier) {
     Box(
         modifier = modifier
-            .size(16.dp)
+            .size(18.dp)
             .clip(CircleShape)
             .background(MaterialTheme.colorScheme.primary),
         contentAlignment = Alignment.Center,
@@ -1137,12 +1166,14 @@ private fun QsoCountBadgeMaterial(count: Int, modifier: Modifier = Modifier) {
             text = count.toString(),
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onPrimary,
+            maxLines = 1,
         )
     }
 }
 
 /**
- * 记录卡片：呼号 + 完成状态 + 时间 → 频段/频率 → 网格与报告标签 → 备注。
+ * 记录卡片：第一行呼号 + 完成状态；第二行频段 / 频率 / 模式 + 时间；
+ * 第三行网格与报告标签；第四行备注。宽屏多列下也不会因呼号过长与时间相互挤压。
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -1170,9 +1201,7 @@ private fun QsoRecordCardMaterial(
                 if (selectionMode) this.selected = isSelected
             }
             .combinedClickable(onClick = onClick, onLongClick = onLongClick),
-        colors = CardDefaults.cardColors(
-            containerColor = cardColor
-        )
+        colors = CardDefaults.cardColors(containerColor = cardColor),
     ) {
         Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1195,6 +1224,9 @@ private fun QsoRecordCardMaterial(
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
                 )
                 Spacer(Modifier.width(8.dp))
                 Text(
@@ -1207,6 +1239,7 @@ private fun QsoRecordCardMaterial(
                     // 完成状态用底色胶囊区分：完成=主色，未完成=中性色
                     color = if (record.isComplete) MaterialTheme.colorScheme.primary
                     else MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
                     modifier = Modifier
                         .background(
                             color = if (record.isComplete) {
@@ -1218,12 +1251,6 @@ private fun QsoRecordCardMaterial(
                         )
                         .padding(horizontal = 8.dp, vertical = 2.dp),
                 )
-                Spacer(Modifier.weight(1f))
-                Text(
-                    text = QsoTimeText.formatDateTime(record.qsoTime),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
             }
             Spacer(Modifier.height(6.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1232,18 +1259,23 @@ private fun QsoRecordCardMaterial(
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.Medium,
                     color = MaterialTheme.colorScheme.primary,
+                    maxLines = 1,
                 )
-                Spacer(Modifier.width(6.dp))
+                Spacer(Modifier.width(4.dp))
                 Text(
-                    text = "${AdifExporter.formatMhz(record.freqHz)} MHz",
+                    text = "· ${AdifExporter.formatMhz(record.freqHz)} MHz · ${record.mode}",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
                 )
-                Spacer(Modifier.weight(1f))
+                Spacer(Modifier.width(8.dp))
                 Text(
-                    text = record.mode,
+                    text = QsoTimeText.formatDateTime(record.qsoTime),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
                 )
             }
             val hasTags = record.grid != null ||
@@ -1260,6 +1292,7 @@ private fun QsoRecordCardMaterial(
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
         }
@@ -1267,7 +1300,6 @@ private fun QsoRecordCardMaterial(
 }
 
 /** 卡片上的网格 / 报告标签行 */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun QsoRecordTagsMaterial(record: Ft8QsoRecord) {
     FlowRow(
@@ -1296,6 +1328,7 @@ private fun QsoTagMaterial(text: String) {
         text = text,
         style = MaterialTheme.typography.labelSmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
+        maxLines = 1,
         modifier = Modifier
             .background(
                 color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.08f),
@@ -1400,563 +1433,6 @@ private fun QsoSelectionBarMaterial(
 }
 
 /**
- * 必填字段 label：文本后追加红色 `*` 标记（Material 版）。
- *
- * Material3 OutlinedTextField 的 label 接受 @Composable，可直接给星号套 error 色。
- */
-@Composable
-private fun requiredLabelMaterial(label: String): AnnotatedString = buildAnnotatedString {
-    append(label)
-    withStyle(SpanStyle(color = MaterialTheme.colorScheme.error)) { append(" *") }
-}
-
-/**
- * 新增 / 编辑弹窗。
- *
- * 表单按语义分三段（基本信息 / 通联信息 / 补充信息），必填项集中在第一段；
- * 字段错误就地显示在输入框下方；保存按钮固定在弹窗底部不随内容滚动。
- */
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun QsoEditDialogMaterial(
-    state: QsoLogFormState,
-    onOpened: () -> Unit = {},
-    onRequestClose: () -> Unit,
-    onRequestTimeEdit: () -> Unit,
-    onSave: (Ft8QsoRecord) -> Unit,
-    onDelete: (() -> Unit)?,
-) {
-    val record = state.original
-    val context = LocalContext.current
-
-    // 埋点：对话框组合即视为打开（record_edit_opened），仅触发一次
-    DisposableEffect(record.id) {
-        onOpened()
-        onDispose { }
-    }
-
-    AlertDialog(
-        onDismissRequest = { onRequestClose() },
-        title = {
-            Text(
-                stringResource(
-                    if (record.id == 0L) R.string.qso_log_add_title else R.string.qso_log_edit_title
-                )
-            )
-        },
-        text = {
-            QsoLogImeGuard()
-            Column(
-                modifier = Modifier
-                    .verticalScroll(rememberScrollState())
-                    .imeNestedScroll()
-            ) {
-                // ── 基本信息（必填） ──
-                QsoSectionHeaderMaterial(
-                    title = stringResource(R.string.qso_log_section_basic),
-                    badge = stringResource(R.string.qso_log_badge_required),
-                )
-                OutlinedTextField(
-                    value = state.callsign,
-                    onValueChange = state::onCallsignChange,
-                    label = { requiredLabelMaterial(stringResource(R.string.qso_log_field_callsign)) },
-                    placeholder = { Text(stringResource(R.string.qso_log_field_callsign_hint)) },
-                    isError = state.callsignError != null,
-                    supportingText = state.callsignError?.let { { Text(it) } },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii),
-                )
-                Spacer(Modifier.height(10.dp))
-                Text(
-                    text = stringResource(R.string.qso_log_field_band_label),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Spacer(Modifier.height(6.dp))
-                QsoBandSelectorMaterial(
-                    selected = state.band,
-                    onSelect = state::onBandChange,
-                )
-                Spacer(Modifier.height(10.dp))
-                OutlinedTextField(
-                    value = state.freqMhz,
-                    onValueChange = state::onFreqChange,
-                    label = { requiredLabelMaterial(stringResource(R.string.qso_log_field_freq)) },
-                    placeholder = { Text(stringResource(R.string.qso_log_field_freq_hint)) },
-                    isError = state.freqError != null,
-                    supportingText = state.freqError?.let { { Text(it) } },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                )
-                if (state.bandFreqMismatch) {
-                    Text(
-                        text = stringResource(R.string.qso_log_freq_band_mismatch_inline),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.error,
-                        modifier = Modifier.padding(start = 4.dp, top = 4.dp),
-                    )
-                }
-
-                HorizontalDivider(modifier = Modifier.padding(vertical = 14.dp))
-
-                // ── 通联信息（可选） ──
-                QsoSectionHeaderMaterial(
-                    title = stringResource(R.string.qso_log_section_qso),
-                    badge = stringResource(R.string.qso_log_badge_optional),
-                )
-                OutlinedTextField(
-                    value = state.grid,
-                    onValueChange = state::onGridChange,
-                    label = { Text(stringResource(R.string.qso_log_field_grid)) },
-                    placeholder = { Text(stringResource(R.string.qso_log_field_grid_hint)) },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii),
-                )
-                Spacer(Modifier.height(10.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    OutlinedTextField(
-                        value = state.reportSent,
-                        onValueChange = state::onReportSentChange,
-                        label = { Text(stringResource(R.string.qso_log_field_rst_sent)) },
-                        placeholder = { Text(stringResource(R.string.qso_log_field_rst_hint)) },
-                        modifier = Modifier.weight(1f),
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii),
-                    )
-                    OutlinedTextField(
-                        value = state.reportReceived,
-                        onValueChange = state::onReportReceivedChange,
-                        label = { Text(stringResource(R.string.qso_log_field_rst_rcvd)) },
-                        placeholder = { Text(stringResource(R.string.qso_log_field_rst_hint)) },
-                        modifier = Modifier.weight(1f),
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii),
-                    )
-                }
-
-                HorizontalDivider(modifier = Modifier.padding(vertical = 14.dp))
-
-                // ── 补充信息 ──
-                QsoSectionHeaderMaterial(
-                    title = stringResource(R.string.qso_log_section_extra),
-                    badge = stringResource(R.string.qso_log_badge_optional),
-                )
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text(
-                            text = stringResource(R.string.qso_log_field_time_label),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurface,
-                        )
-                        Text(
-                            text = QsoTimeText.formatDateTime(state.qsoTime),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    TextButton(onClick = {
-                        state.onQsoTimeChange(System.currentTimeMillis())
-                    }) {
-                        Text(stringResource(R.string.qso_log_time_now))
-                    }
-                    TextButton(onClick = { onRequestTimeEdit() }) {
-                        Text(stringResource(R.string.qso_log_time_edit))
-                    }
-                }
-                Spacer(Modifier.height(4.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = stringResource(R.string.qso_log_field_complete),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                    Spacer(Modifier.weight(1f))
-                    Switch(
-                        checked = state.isComplete,
-                        onCheckedChange = state::onCompleteChange,
-                    )
-                }
-                Spacer(Modifier.height(10.dp))
-                OutlinedTextField(
-                    value = state.comment,
-                    onValueChange = state::onCommentChange,
-                    label = { Text(stringResource(R.string.qso_log_field_comment)) },
-                    placeholder = { Text(stringResource(R.string.qso_log_field_comment_hint)) },
-                    supportingText = {
-                        Text(
-                            text = stringResource(
-                                R.string.qso_log_comment_counter,
-                                state.comment.length,
-                                QSO_COMMENT_MAX_LENGTH,
-                            ),
-                        )
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true,
-                )
-            }
-        },
-        confirmButton = {
-            Row {
-                TextButton(onClick = { onRequestClose() }) {
-                    Text(stringResource(android.R.string.cancel))
-                }
-                Spacer(Modifier.width(8.dp))
-                TextButton(onClick = {
-                    if (!state.validate()) {
-                        QsoLogEventTracker.log(QsoLogEvent.RecordSaveBlocked)
-                        Toast.makeText(
-                            context,
-                            state.callsignError ?: state.freqError.orEmpty(),
-                            Toast.LENGTH_SHORT,
-                        ).show()
-                        return@TextButton
-                    }
-                    QsoLogEventTracker.log(QsoLogEvent.RecordSavedFromDialog)
-                    onSave(state.buildRecord())
-                }) {
-                    Text(stringResource(R.string.qso_log_save))
-                }
-            }
-        },
-        dismissButton = {
-            onDelete?.let { delete ->
-                TextButton(onClick = delete) {
-                    Text(
-                        text = stringResource(R.string.qso_log_delete),
-                        color = MaterialTheme.colorScheme.error,
-                    )
-                }
-            }
-        },
-    )
-}
-
-/** 表单分区标题（带「必填 / 可选」角标） */
-@Composable
-private fun QsoSectionHeaderMaterial(title: String, badge: String) {
-    Row(
-        modifier = Modifier.padding(bottom = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text = title,
-            style = MaterialTheme.typography.titleSmall,
-            color = MaterialTheme.colorScheme.onSurface,
-        )
-        Spacer(Modifier.width(8.dp))
-        Text(
-            text = badge,
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier
-                .background(
-                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.10f),
-                    shape = RoundedCornerShape(Radii.Badge),
-                )
-                .padding(horizontal = 6.dp, vertical = 1.dp),
-        )
-    }
-}
-
-/** 频段选择：胶囊按行平铺，宽度自适应 */
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun QsoBandSelectorMaterial(
-    selected: Ft8Band,
-    onSelect: (Ft8Band) -> Unit,
-) {
-    FlowRow(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-        maxItemsInEachRow = 4,
-    ) {
-        Ft8Band.entries.forEach { band ->
-            FilterChip(
-                selected = band == selected,
-                onClick = { onSelect(band) },
-                label = { Text(band.displayName) },
-                modifier = Modifier.weight(1f),
-            )
-        }
-    }
-}
-
-/** 放弃未保存修改确认框 */
-@Composable
-private fun QsoDiscardConfirmMaterial(
-    onDismiss: () -> Unit,
-    onConfirm: () -> Unit,
-) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.qso_log_discard_title)) },
-        text = { Text(stringResource(R.string.qso_log_discard_message)) },
-        confirmButton = {
-            TextButton(onClick = onConfirm) {
-                Text(
-                    text = stringResource(R.string.qso_log_discard_confirm),
-                    color = MaterialTheme.colorScheme.error,
-                )
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(stringResource(R.string.qso_log_discard_keep_editing))
-            }
-        },
-    )
-}
-
-/**
- * 通联时间修改弹窗：文本输入 yyyy-MM-dd HH:mm，可一键设为现在。
- * 允许补录历史通联（此前新增记录的时间被强制为"现在"）。
- */
-@Composable
-private fun QsoTimeEditDialogMaterial(
-    initialMs: Long,
-    onDismiss: () -> Unit,
-    onConfirm: (Long) -> Unit,
-) {
-    var text by remember { mutableStateOf(QsoTimeText.formatDateTime(initialMs)) }
-    val parsed = QsoTimeText.parseDateTime(text)
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.qso_log_time_edit_title)) },
-        text = {
-            QsoLogImeGuard()
-            OutlinedTextField(
-                value = text,
-                onValueChange = { text = it.take(16) },
-                label = { Text(stringResource(R.string.qso_log_time_edit_hint)) },
-                modifier = Modifier.fillMaxWidth(),
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii),
-            )
-        },
-        confirmButton = {
-            TextButton(onClick = { parsed?.let(onConfirm) }, enabled = parsed != null) {
-                Text(stringResource(R.string.qso_log_time_custom_confirm))
-            }
-        },
-        dismissButton = {
-            Row {
-                TextButton(onClick = {
-                    val now = System.currentTimeMillis()
-                    text = QsoTimeText.formatDateTime(now)
-                    onConfirm(now)
-                }) {
-                    Text(stringResource(R.string.qso_log_time_now))
-                }
-                Spacer(Modifier.width(8.dp))
-                TextButton(onClick = onDismiss) {
-                    Text(stringResource(android.R.string.cancel))
-                }
-            }
-        },
-    )
-}
-
-/**
- * 导出弹窗：格式（ADIF / XML）+ 范围（当前筛选 / 全部记录 / 所选），可保存到文件或分享。
- * 摘要直接说明"将导出多少条"，避免"子集冒充全量"。
- */
-@Composable
-private fun QsoExportDialogMaterial(
-    onDismiss: () -> Unit,
-    filteredCount: Int,
-    totalCount: Int,
-    selectedCount: Int,
-    selectedOnly: Boolean,
-    filterCallsign: String,
-    filterBand: Ft8Band?,
-    timeRange: QsoTimeRange,
-    customRange: Pair<Long, Long>?,
-    onSaveToFile: (QsoExportFormat, QsoExportScope) -> Unit,
-    onShare: (QsoExportFormat, QsoExportScope) -> Unit,
-) {
-    var format by remember { mutableStateOf(QsoExportFormat.ADIF) }
-    var scope by remember {
-        mutableStateOf(
-            if (selectedOnly) QsoExportScope.SELECTED else QsoExportScope.FILTERED
-        )
-    }
-    fun countFor(target: QsoExportScope): Int = when (target) {
-        QsoExportScope.FILTERED -> filteredCount
-        QsoExportScope.ALL -> totalCount
-        QsoExportScope.SELECTED -> selectedCount
-    }
-    val count = countFor(scope)
-
-    val summary = buildFilterSummary(filterCallsign, filterBand, timeRange, customRange)
-    val hasActiveFilters = filteredCount < totalCount
-
-    // 埋点：导出格式 / 范围切换（仅在用户主动切换时记录）
-    fun logFormatChange(f: QsoExportFormat) {
-        QsoLogEventTracker.log(QsoLogEvent.ExportFormatChanged(f.name))
-    }
-    fun logScopeChange(target: QsoExportScope) {
-        QsoLogEventTracker.log(
-            QsoLogEvent.ExportScopeChanged(target.name.lowercase(), countFor(target))
-        )
-    }
-
-    // 摘要文案：空 → 提示无可导出；筛选结果 → 明示匹配条数；
-    // 全部 + 有活跃筛选 → 警告不受筛选限制；所选 → 明示选中条数
-    val summaryText = when {
-        count == 0 -> stringResource(R.string.qso_export_empty)
-        scope == QsoExportScope.FILTERED ->
-            stringResource(R.string.qso_export_confirm_filtered, filteredCount)
-        scope == QsoExportScope.SELECTED ->
-            stringResource(R.string.qso_export_confirm_selected, selectedCount)
-        hasActiveFilters ->
-            stringResource(R.string.qso_export_confirm_all_warning, totalCount)
-        else -> stringResource(R.string.qso_log_count, totalCount)
-    }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.qso_log_export)) },
-        text = {
-            QsoLogImeGuard()
-            Column {
-                Text(
-                    text = summaryText,
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = when {
-                        count == 0 -> MaterialTheme.colorScheme.error
-                        scope == QsoExportScope.ALL && hasActiveFilters ->
-                            MaterialTheme.colorScheme.error
-                        else -> MaterialTheme.colorScheme.onSurface
-                    },
-                )
-                Spacer(Modifier.height(12.dp))
-                Text(
-                    text = stringResource(R.string.qso_export_format),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Spacer(Modifier.height(6.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    QsoExportFormat.entries.forEach { f ->
-                        QsoChoiceChipMaterial(
-                            label = if (f == QsoExportFormat.ADIF) "ADIF (.adi)" else "XML (.xml)",
-                            selected = format == f,
-                            modifier = Modifier.weight(1f),
-                            onClick = {
-                                format = f
-                                logFormatChange(f)
-                            },
-                        )
-                    }
-                }
-                Spacer(Modifier.height(10.dp))
-                Text(
-                    text = stringResource(R.string.qso_export_scope),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Spacer(Modifier.height(6.dp))
-                if (selectedOnly) {
-                    // 从「导出所选」进入：范围固定为多选集合
-                    Text(
-                        text = stringResource(
-                            R.string.qso_export_chip_count,
-                            stringResource(R.string.qso_export_scope_selected),
-                            selectedCount,
-                        ),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                } else {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        QsoChoiceChipMaterial(
-                            label = stringResource(
-                                R.string.qso_export_chip_count,
-                                stringResource(R.string.qso_export_scope_filtered),
-                                filteredCount,
-                            ),
-                            selected = scope == QsoExportScope.FILTERED,
-                            modifier = Modifier.weight(1f),
-                            onClick = {
-                                scope = QsoExportScope.FILTERED
-                                logScopeChange(QsoExportScope.FILTERED)
-                            },
-                        )
-                        QsoChoiceChipMaterial(
-                            label = stringResource(
-                                R.string.qso_export_chip_count,
-                                stringResource(R.string.qso_export_scope_all),
-                                totalCount,
-                            ),
-                            selected = scope == QsoExportScope.ALL,
-                            modifier = Modifier.weight(1f),
-                            onClick = {
-                                scope = QsoExportScope.ALL
-                                logScopeChange(QsoExportScope.ALL)
-                            },
-                        )
-                    }
-                }
-                // 两个范围条数不同 → 用强调色提示差异，避免"子集冒充全量"
-                if (hasActiveFilters && !selectedOnly) {
-                    Spacer(Modifier.height(6.dp))
-                    Text(
-                        text = stringResource(R.string.qso_export_diff_warning, totalCount - filteredCount),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.primary,
-                    )
-                }
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    text = stringResource(R.string.qso_export_filter_summary, summary),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        },
-        confirmButton = {
-            TextButton(
-                onClick = { onSaveToFile(format, scope) },
-                enabled = count > 0,
-            ) {
-                Text(stringResource(R.string.qso_export_save))
-            }
-        },
-        dismissButton = {
-            TextButton(
-                onClick = { onShare(format, scope) },
-                enabled = count > 0,
-            ) {
-                Text(stringResource(R.string.qso_export_share))
-            }
-        },
-    )
-}
-
-/** 导出弹窗里的二选一胶囊（格式 / 范围），语义上是单选，故用 FilterChip */
-@Composable
-private fun QsoChoiceChipMaterial(
-    label: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    FilterChip(
-        selected = selected,
-        onClick = onClick,
-        label = { Text(text = label, style = MaterialTheme.typography.labelSmall) },
-        modifier = modifier,
-    )
-}
-
-/**
  * 下拉选择行（Material 版）：用于筛选区的频段 / 时间范围。
  *
  * 用 ExposedDropdownMenuBox 托管展开态与锚点定位，避免自绘 Box 锚点在弹窗内错位。
@@ -2033,70 +1509,4 @@ private fun QsoDropdownFieldMaterial(
             }
         }
     }
-}
-
-/**
- * 自定义日期范围弹窗（Material 版）：开始/结束日期各一个 yyyy-MM-dd 文本输入。
- * 校验：格式合法、开始 &lt;= 结束；不合法时禁用确定按钮。
- */
-@Composable
-private fun QsoCustomRangeDialogMaterial(
-    initialRange: Pair<Long, Long>?,
-    onDismiss: () -> Unit,
-    onConfirm: (Long, Long) -> Unit,
-) {
-    var startText by remember {
-        mutableStateOf(initialRange?.first?.let { QsoTimeText.formatDate(it) } ?: "")
-    }
-    var endText by remember {
-        mutableStateOf(initialRange?.second?.let { QsoTimeText.formatDate(it) } ?: "")
-    }
-
-    val start = QsoTimeText.parseDateStart(startText)
-    val end = QsoTimeText.parseDateStart(endText)
-    val valid = start != null && end != null && start <= end
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.qso_log_time_custom_title)) },
-        text = {
-            QsoLogImeGuard()
-            Column {
-                OutlinedTextField(
-                    value = startText,
-                    onValueChange = { startText = it.take(10) },
-                    label = { Text(stringResource(R.string.qso_log_time_custom_start)) },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii),
-                )
-                Spacer(Modifier.height(8.dp))
-                OutlinedTextField(
-                    value = endText,
-                    onValueChange = { endText = it.take(10) },
-                    label = { Text(stringResource(R.string.qso_log_time_custom_end)) },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii),
-                )
-            }
-        },
-        confirmButton = {
-            TextButton(
-                onClick = {
-                    if (valid) {
-                        onConfirm(start!!, end!!.plus(24L * 60 * 60 * 1000) - 1)
-                    }
-                },
-                enabled = valid,
-            ) {
-                Text(stringResource(R.string.qso_log_time_custom_confirm))
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(stringResource(android.R.string.cancel))
-            }
-        },
-    )
 }

@@ -26,9 +26,9 @@
 | 5 | 修改时间筛选 | `filter_time_changed` | ViewModel `setTimeRange()` 与 `setCustomDateRange()` | `range`（枚举名，自定义范围时为 `CUSTOM`）、`change_count` |
 | 5a | 切换呼号匹配方式 | `filter_match_mode_changed` | ViewModel `setCallsignMatchMode()` | `mode`（`PREFIX`/`EXACT`）、`change_count` |
 | 6 | 清除所有筛选 | `filter_cleared` | ViewModel `clearFilters()`（记录发生在重置**之前**） | `previous_callsign`、`previous_band`、`previous_time_range` |
-| 7 | 点击新增 | `record_add_started` | 顶栏 "+" 按钮 onClick | 时间戳 |
+| 7 | 点击新增 | `record_add_started` | 悬浮「记一笔」/ 空态「添加第一条记录」按钮 onClick | 时间戳 |
 | 8 | 打开编辑对话框 | `record_edit_opened` | 编辑对话框组合时（`DisposableEffect`，仅一次） | `record_id`、`is_add`（id==0 为新增入口） |
-| 9 | 修改记录字段 | `record_field_changed` | 编辑对话框各输入控件 onChange | `field`（`callsign`/`grid`/`report_sent`/`report_received`/`freq`/`band`/`is_complete`/`comment`）、`change_count`（按字段分别计数） |
+| 9 | 修改记录字段 | `record_field_changed` | `QsoLogFormState` 各字段变更入口（onCallsignChange 等） | `field`（`callsign`/`grid`/`report_sent`/`report_received`/`freq`/`band`/`is_complete`/`comment`/`qso_time`）、`change_count`（按字段分别计数） |
 | 10 | 点击保存 | `record_saved` | ViewModel `addRecord()` / `updateRecord()` 入口 | `operation`（`add`/`update`）、`record_id` |
 | 10a | 保存被校验拦截 | `record_save_blocked` | 编辑对话框保存按钮：呼号/频率校验失败、对话框保持打开 | 时间戳 |
 | 10b | 对话框内通过校验 | `record_saved_from_dialog` | 编辑对话框保存按钮：校验通过、即将调用 ViewModel | 时间戳 |
@@ -37,7 +37,7 @@
 | 13 | 打开导出对话框 | `export_opened` | 顶栏"导出"按钮 onClick | 时间戳 |
 | 15 | 修改导出格式 | `export_format_changed` | 导出对话框格式 chip onClick | `format`（`ADIF`/`XML`） |
 | 16 | 修改导出范围 | `export_scope_changed` | 导出对话框范围 chip onClick | `scope`（`filtered`/`all`）、`record_count` |
-| 17 | 导出保存到文件 | `export_saved` | `writeSavedExport` 写流成功后（失败不记录） | `format`、`scope`、`record_count`、时间戳 |
+| 17 | 导出保存到文件 | `export_saved` | `writeQsoExport` 写流成功后（失败不记录，仅 Toast 提示） | `format`、`scope`、`record_count`、时间戳 |
 | 18 | 导出分享 | `export_shared` | 导出对话框分享按钮 onClick（`shareExport` 调用前） | `format`、`scope`、`record_count`、时间戳 |
 | 19 | 页面停留时长 | `screen_duration` | 离开页面（`onDispose` → `endSession()`） | `duration_seconds`（总停留秒数）、`action_count`（会话内操作计数，不含 enter/duration 自身） |
 
@@ -76,11 +76,17 @@
 |------|---------|
 | `ui/util/QsoLogEventTracker.kt` | 事件密封类 + 追踪器（Logcat / 持久化 / 会话 / 计数器） |
 | `ui/viewmodel/QsoLogViewModel.kt` | 筛选方法与增删改方法的埋点调用（业务逻辑未改动） |
-| `ui/screen/ft8/QsoLogScreen.kt` | Miuix 版：会话生命周期、新增/导出/编辑/删除入口、字段修改、格式/范围切换、分享 |
-| `ui/screen/ft8/QsoLogScreenMaterial.kt` | Material 版：与 Miuix 版等价的全部埋点 |
+| `ui/screen/ft8/QsoLogFormState.kt` | 表单状态与校验；统一采集 `record_field_changed`（含 `qso_time`） |
+| `ui/screen/ft8/QsoLogCommon.kt` | 与主题无关的工具：输入清洗、时间解析、筛选摘要、空态判定、导出/分享/删除提示文案 |
+| `ui/screen/ft8/QsoLogScreen.kt` | Miuix 版页面：会话生命周期、筛选/列表/多选/导出入口、导出保存/分享与错误提示 |
+| `ui/screen/ft8/QsoLogScreenMaterial.kt` | Material 版页面：与 Miuix 版等价 |
+| `ui/screen/ft8/QsoLogDialogsMiuix.kt` | Miuix 版弹窗：编辑表单、修改时间、放弃确认、自定义日期、导出 |
+| `ui/screen/ft8/QsoLogDialogsMaterial.kt` | Material 版弹窗：与 Miuix 版等价 |
 | `HamKitApplication.kt` | `QsoLogEventTracker.init(this)` |
 | `app/src/test/.../QsoLogEventTrackerTest.kt` | 追踪器单测（事件展开、Logcat 格式、持久化、会话统计、降级路径） |
 | `app/src/test/.../QsoLogViewModelTrackingTest.kt` | ViewModel 集成单测（埋点不干扰业务状态与导出） |
+| `app/src/test/.../QsoLogFormStateTest.kt` | 表单状态单测（哨兵值、频段联动、字段校验、脏检查） |
+| `app/src/test/.../QsoLogCommonTest.kt` | 共用工具单测（输入清洗、时间解析、筛选计数、空态判定） |
 
 ## 行为细节
 
@@ -90,8 +96,12 @@
 - **未初始化降级**：`init` 未调用时仅输出 Logcat，不持久化（单测兜底路径）。
 - **UI 双实现**：Miuix 与 Material 两版 Screen 各自集成等价埋点，共用同一 ViewModel
   （application 级），切风格不重复触发 `screen_enter` 之外的筛选/增删改事件。
-- **频率回填**：新增记录时点频段 chip 会同时记录 `record_field_changed field=band` 与
-  `field=freq`（后者由频率回填触发 onChange）。
+- **频率回填**：新增/编辑表单切换频段且用户未手动改过频率时，由 `QsoLogFormState.onBandChange`
+  同时记录 `record_field_changed field=band` 与 `field=freq`。
+- **通联时间修改**：通过二级时间编辑弹窗或"设为现在"修改 `qsoTime` 时，记录
+  `record_field_changed field=qso_time`。
+- **清除全部筛选**：`clearFilters()` 除清空呼号、频段、时间与自定义范围外，同时把呼号匹配方式
+  重置为前缀匹配（PREFIX），避免下次搜索沿用隐藏的精确模式。
 
 ## 观察方式
 

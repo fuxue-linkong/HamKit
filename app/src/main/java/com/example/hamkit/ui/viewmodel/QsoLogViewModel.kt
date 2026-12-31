@@ -240,6 +240,7 @@ class QsoLogViewModel(application: Application) : AndroidViewModel(application) 
         filterBand.value = null
         timeRange.value = QsoTimeRange.ALL
         customRange.value = null
+        callsignMatchMode.value = QsoCallsignMatchMode.PREFIX
     }
 
     // ── 长按多选 ─────────────────────────────────────────────────────────

@@ -194,4 +194,39 @@ class QsoLogFormStateTest {
         assertEquals("原备注", record.comment)
         assertEquals("FT8", record.mode)
     }
+
+    @Test
+    fun `频段自动回填频率时置位提示并同时记录两个字段变更`() {
+        val fields = mutableListOf<String>()
+        val state = QsoLogFormState(newRecord(), onFieldChange = { fields += it })
+        assertFalse(state.freqAutoFilled)
+
+        state.onBandChange(Ft8Band.BAND_20M)
+        assertEquals("14.074", state.freqMhz)
+        assertTrue(state.freqAutoFilled)
+        assertTrue(fields.contains("freq"))
+        assertTrue(fields.contains("band"))
+
+        state.onFreqChange("14.080")
+        assertFalse(state.freqAutoFilled)
+        assertEquals("14.080", state.freqMhz)
+    }
+
+    @Test
+    fun `手动改过频率后切换频段不显示自动回填提示`() {
+        val state = QsoLogFormState(newRecord())
+        state.onFreqChange("14.030")
+        state.onBandChange(Ft8Band.BAND_20M)
+        assertEquals("14.030", state.freqMhz)
+        assertFalse(state.freqAutoFilled)
+    }
+
+    @Test
+    fun `拒绝超长备注时不触发字段变更回调`() {
+        val fields = mutableListOf<String>()
+        val state = QsoLogFormState(newRecord(), onFieldChange = { fields += it })
+        state.onCallsignChange("BG7TST")
+        state.onCommentChange("x".repeat(QSO_COMMENT_MAX_LENGTH + 1))
+        assertEquals(listOf("callsign"), fields)
+    }
 }
