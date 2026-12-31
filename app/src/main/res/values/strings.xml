@@ -516,6 +516,7 @@
     <string name="qso_log_count" translatable="false">%1$d 条记录</string>
     <string name="qso_log_count_filtered" translatable="false">%1$d / %2$d 条记录</string>
     <string name="qso_log_save" translatable="false">保存</string>
+    <string name="qso_log_cancel" translatable="false">取消</string>
     <string name="qso_log_delete" translatable="false">删除</string>
     <string name="qso_log_delete_confirm" translatable="false">确认删除与 %1$s 的通联记录？</string>
     <string name="qso_log_deleted_snackbar" translatable="false">已删除 %1$s</string>
@@ -539,6 +540,7 @@
     <string name="qso_export_filter_summary" translatable="false">当前筛选：%1$s</string>
     <string name="qso_export_filter_none" translatable="false">无筛选条件，显示所有记录</string>
     <string name="qso_export_filter_callsign_part" translatable="false">呼号 %1$s</string>
+    <string name="qso_export_filter_callsign_part_exact" translatable="false">呼号 %1$s（精确）</string>
     <string name="qso_export_diff_warning" translatable="false">筛选结果比全部少 %1$d 条记录</string>
     <string name="qso_export_confirm_filtered" translatable="false">将导出与上述条件匹配的 %1$d 条记录</string>
     <string name="qso_export_confirm_all_warning" translatable="false">将导出全部 %1$d 条记录，不受当前筛选限制</string>
@@ -554,6 +556,9 @@
     <string name="qso_log_filter_band_label" translatable="false">频段</string>
     <string name="qso_log_filter_time_label" translatable="false">时间范围</string>
     <string name="qso_log_filter_chip_callsign" translatable="false">呼号 %1$s</string>
+    <string name="qso_log_filter_chip_callsign_exact" translatable="false">呼号 %1$s（精确）</string>
+    <string name="qso_log_filter_clear_chip" translatable="false">清除筛选条件</string>
+    <string name="qso_log_search_clear" translatable="false">清除搜索</string>
     <string name="qso_log_filter_expand" translatable="false">展开筛选条件</string>
     <string name="qso_log_filter_collapse" translatable="false">收起筛选条件</string>
 
@@ -575,6 +580,10 @@
     <string name="qso_log_time_edit" translatable="false">修改</string>
     <string name="qso_log_time_edit_title" translatable="false">修改通联时间</string>
     <string name="qso_log_time_edit_hint" translatable="false">格式 yyyy-MM-dd HH:mm</string>
+    <string name="qso_log_time_invalid" translatable="false">格式无效，请按 yyyy-MM-dd HH:mm 输入</string>
+    <string name="qso_log_date_hint" translatable="false">yyyy-MM-dd</string>
+    <string name="qso_log_date_invalid" translatable="false">日期格式应为 yyyy-MM-dd</string>
+    <string name="qso_log_date_range_invalid" translatable="false">开始日期不能晚于结束日期</string>
     <string name="qso_log_freq_band_mismatch_inline" translatable="false">频率与所选频段不一致，仍可保存</string>
     <string name="qso_log_freq_auto_filled" translatable="false">已按频段自动填充，可手动修改</string>
 
@@ -592,7 +601,8 @@
     <string name="qso_log_no_match_subtitle" translatable="false">当前筛选条件下没有记录，试试放宽条件</string>
     <string name="qso_log_no_match_action" translatable="false">清除筛选</string>
     <string name="qso_log_search_empty_title" translatable="false">未找到匹配的呼号</string>
-    <string name="qso_log_search_empty_subtitle" translatable="false">没有呼号包含 %1$s 的记录</string>
+    <string name="qso_log_search_empty_subtitle_prefix" translatable="false">没有以 %1$s 开头的呼号记录</string>
+    <string name="qso_log_search_empty_subtitle_exact" translatable="false">没有呼号 %1$s 的记录</string>
     <string name="qso_log_search_empty_action" translatable="false">清除呼号筛选</string>
 
     <!-- QSO 页面改版：快捷操作与反馈 -->

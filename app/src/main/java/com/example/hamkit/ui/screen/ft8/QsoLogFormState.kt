@@ -17,7 +17,7 @@ import com.example.hamkit.data.qso.AdifExporter
  *
  * 设计要点：
  * 1. **哨兵值对用户不可见**：数据库用 [QSO_REPORT_SENTINEL]（"-99"）表示"未填报告"，
- *    表单里一律显示空串，输入框用 placeholder 提示格式，避免用户看到 "-99" 这种魔法值。
+ *    表单里一律显示空串，输入框用 hint 提示格式，避免用户看到 "-99" 这种魔法值。
  * 2. **频率与频段的联动可预测**：切换频段时，只有在用户没有手动改过频率的情况下才回填
  *    频段默认频率；一旦用户手动输入过频率，后续切频段不再覆盖用户填的值，
  *    改为给出"与频段不一致"的软提示（不拦截保存）。
@@ -57,6 +57,9 @@ class QsoLogFormState(
     /** 频率与所选频段偏差过大（软提示，不拦截保存） */
     var bandFreqMismatch by mutableStateOf(false)
 
+    /** 频率是否刚由频段选择自动回填（用于展示柔和说明，手动改频率后清除） */
+    var freqAutoFilled by mutableStateOf(false)
+
     /** 用户是否手动改过频率：改过之后切换频段不再覆盖用户填的值 */
     private var freqTouched by mutableStateOf(false)
 
@@ -81,29 +84,23 @@ class QsoLogFormState(
     // ── 字段变更入口 ──────────────────────────────────────────────────────
 
     fun onCallsignChange(value: String) {
-        callsign = value.uppercase()
-            .filter { it in 'A'..'Z' || it in '0'..'9' }
-            .take(QsoRecordValidator.CALLSIGN_MAX_LENGTH)
+        callsign = sanitizeCallsignInput(value)
         callsignError = null
         onFieldChange("callsign")
     }
 
     fun onGridChange(value: String) {
-        grid = value.uppercase().filter { it.isLetterOrDigit() }.take(8)
+        grid = sanitizeGridInput(value)
         onFieldChange("grid")
     }
 
     fun onReportSentChange(value: String) {
-        reportSent = value.uppercase()
-            .filter { it.isDigit() || it == '+' || it == '-' || it == 'R' }
-            .take(4)
+        reportSent = sanitizeRstInput(value)
         onFieldChange("report_sent")
     }
 
     fun onReportReceivedChange(value: String) {
-        reportReceived = value.uppercase()
-            .filter { it.isDigit() || it == '+' || it == '-' || it == 'R' }
-            .take(4)
+        reportReceived = sanitizeRstInput(value)
         onFieldChange("report_received")
     }
 
@@ -116,14 +113,19 @@ class QsoLogFormState(
         if (!freqTouched) {
             freqMhz = AdifExporter.formatMhz(next.freqHz)
             freqError = null
+            freqAutoFilled = true
+            onFieldChange("freq")
+        } else {
+            freqAutoFilled = false
         }
         refreshBandMismatch()
         onFieldChange("band")
     }
 
     fun onFreqChange(value: String) {
-        freqMhz = value.filter { it.isDigit() || it == '.' }.take(10)
+        freqMhz = sanitizeFrequencyInput(value)
         freqTouched = true
+        freqAutoFilled = false
         freqError = null
         refreshBandMismatch()
         onFieldChange("freq")
@@ -132,8 +134,8 @@ class QsoLogFormState(
     fun onCommentChange(value: String) {
         if (value.length <= QSO_COMMENT_MAX_LENGTH) {
             comment = value
+            onFieldChange("comment")
         }
-        onFieldChange("comment")
     }
 
     fun onCompleteChange(value: Boolean) {

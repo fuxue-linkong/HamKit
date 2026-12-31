@@ -213,6 +213,16 @@ class QsoLogViewModelFilterTest {
     }
 
     @Test
+    fun `clearFilters resets callsign match mode to prefix`() = runBlocking {
+        viewModel.setCallsignMatchMode(QsoCallsignMatchMode.EXACT)
+        awaitState { it.callsignMatchMode == QsoCallsignMatchMode.EXACT }
+
+        viewModel.clearFilters()
+        val state = awaitState { it.callsignMatchMode == QsoCallsignMatchMode.PREFIX }
+        assertEquals(QsoCallsignMatchMode.PREFIX, state.callsignMatchMode)
+    }
+
+    @Test
     fun `blank callsign shows all records in both modes`() = runBlocking {
         viewModel.setCallsignMatchMode(QsoCallsignMatchMode.EXACT)
         val state = awaitState { it.callsignMatchMode == QsoCallsignMatchMode.EXACT && it.records.size == 3 }
