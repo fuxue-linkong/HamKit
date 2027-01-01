@@ -159,9 +159,21 @@
     <string name="user_agreement_title" translatable="false">User Agreement</string>
     <string name="privacy_consent_user_checkbox" translatable="false">I have read and agree to the User Agreement</string>
     <string name="privacy_consent_view_user_agreement" translatable="false">View User Agreement</string>
-    <string name="onboarding_welcome_title" translatable="false">Welcome to HamKit</string>
+    <string name="onboarding_step_indicator" translatable="false">%1$d / %2$d</string>
+    <string name="onboarding_welcome_title" translatable="false">Welcome</string>
     <string name="onboarding_welcome_desc" translatable="false">Satellite passes, FT8/APRS, QSO log, SSTV and an AI assistant for amateur radio.</string>
+    <string name="onboarding_welcome_note_title" translatable="false">Private by design</string>
+    <string name="onboarding_welcome_note_desc" translatable="false">HamKit works without an account. Location and notifications are optional and can be changed anytime.</string>
     <string name="onboarding_features_title" translatable="false">What you can do</string>
+    <string name="onboarding_features_desc" translatable="false">Everything you need in the field, from pass predictions to QSO export.</string>
+    <string name="onboarding_feature_satellite_title" translatable="false">Satellite tracking</string>
+    <string name="onboarding_feature_satellite_desc" translatable="false">Pass predictions, live elevation and transponders.</string>
+    <string name="onboarding_feature_digital_title" translatable="false">FT8 &amp; APRS</string>
+    <string name="onboarding_feature_digital_desc" translatable="false">Decode digital modes, beacon reports and station maps.</string>
+    <string name="onboarding_feature_qso_title" translatable="false">QSO log</string>
+    <string name="onboarding_feature_qso_desc" translatable="false">Record contacts, search your log and export ADIF / ADX.</string>
+    <string name="onboarding_feature_ai_title" translatable="false">AI assistant</string>
+    <string name="onboarding_feature_ai_desc" translatable="false">Ask amateur radio questions and call built-in tools with your own API key.</string>
     <string name="onboarding_permission_title" translatable="false">Permissions</string>
     <string name="onboarding_permission_desc" translatable="false">Location is used for zones, grids and satellite passes. Notifications are used for pass reminders. Both can be changed later.</string>
     <string name="onboarding_start" translatable="false">Start</string>
@@ -173,6 +185,7 @@
     <string name="onboarding_notification" translatable="false">Notifications</string>
     <string name="onboarding_notification_desc" translatable="false">Pass reminders and background decoding status.</string>
     <string name="onboarding_allow" translatable="false">Allow</string>
+    <string name="onboarding_open_settings" translatable="false">Settings</string>
     <string name="onboarding_granted" translatable="false">Granted</string>
     <string name="privacy_policy_title" translatable="false">隐私政策</string>
     <string name="privacy_consent_title" translatable="false">隐私政策与个人信息保护</string>

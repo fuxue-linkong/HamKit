@@ -158,9 +158,21 @@
         <string name="user_agreement_title" translatable="false">用户协议</string>
     <string name="privacy_consent_user_checkbox" translatable="false">我已阅读并同意《用户协议》</string>
     <string name="privacy_consent_view_user_agreement" translatable="false">查看《用户协议》</string>
-    <string name="onboarding_welcome_title" translatable="false">欢迎使用 HamKit</string>
+    <string name="onboarding_step_indicator" translatable="false">%1$d / %2$d</string>
+    <string name="onboarding_welcome_title" translatable="false">欢迎使用</string>
     <string name="onboarding_welcome_desc" translatable="false">卫星过境、FT8/APRS、QSO 日志、SSTV 与业余无线电 AI 助手。</string>
+    <string name="onboarding_welcome_note_title" translatable="false">隐私优先</string>
+    <string name="onboarding_welcome_note_desc" translatable="false">HamKit 无需注册账号即可使用；定位与通知权限均为可选，随时可以更改。</string>
     <string name="onboarding_features_title" translatable="false">你可以做什么</string>
+    <string name="onboarding_features_desc" translatable="false">从过境预测到通联导出，常用工具都在这里。</string>
+    <string name="onboarding_feature_satellite_title" translatable="false">卫星追踪</string>
+    <string name="onboarding_feature_satellite_desc" translatable="false">过境预测、实时仰角与转发器。</string>
+    <string name="onboarding_feature_digital_title" translatable="false">FT8 与 APRS</string>
+    <string name="onboarding_feature_digital_desc" translatable="false">数字模式解码、APRS 信标与台站地图。</string>
+    <string name="onboarding_feature_qso_title" translatable="false">通联日志</string>
+    <string name="onboarding_feature_qso_desc" translatable="false">记录通联、检索日志并导出 ADIF / ADX。</string>
+    <string name="onboarding_feature_ai_title" translatable="false">AI 助手</string>
+    <string name="onboarding_feature_ai_desc" translatable="false">使用自己的 API Key 进行业余无线电问答与工具调用。</string>
     <string name="onboarding_permission_title" translatable="false">必要权限</string>
     <string name="onboarding_permission_desc" translatable="false">定位用于分区、网格与卫星过境；通知用于过境提醒。两项都可以稍后开启。</string>
     <string name="onboarding_start" translatable="false">开始</string>
@@ -172,6 +184,7 @@
     <string name="onboarding_notification" translatable="false">通知</string>
     <string name="onboarding_notification_desc" translatable="false">过境提醒与后台解码状态。</string>
     <string name="onboarding_allow" translatable="false">允许</string>
+    <string name="onboarding_open_settings" translatable="false">前往设置</string>
     <string name="onboarding_granted" translatable="false">已允许</string>
 <string name="ai_err_ssl">HTTPS 握手失败：该端口可能是 HTTP 服务，请把地址改成 http://；自签 HTTPS 请安装内网 CA 或开启「信任自签证书」</string>
     <string name="ai_url_hint">填 http(s)://主机:端口/v1，不要带 /models 或 /chat/completions；8082 这类本地服务通常是 http，请用 http:// 并开启「允许明文」</string>

@@ -14,6 +14,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import android.Manifest
+import android.content.Context
 import android.content.pm.PackageManager
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -119,6 +120,7 @@ import com.example.hamkit.ui.screen.settings.SettingsScreenActions
 import com.example.hamkit.ui.screen.settings.UpdateDialogs
 import com.example.hamkit.ui.theme.HamKitTheme
 import com.example.hamkit.ui.theme.LocalColorMode
+import com.example.hamkit.ui.theme.ThemeController
 import com.example.hamkit.ui.theme.LocalMotionScale
 import com.example.hamkit.ui.theme.LocalEnableBlur
 import com.example.hamkit.ui.theme.MotionScale
@@ -166,11 +168,43 @@ class MainActivity : ComponentActivity() {
             var onboarded by remember { mutableStateOf(OnboardingStore.isDone(context)) }
 
             // 首启引导闸门：欢迎/功能/权限/协议完成后才创建业务 ViewModel、请求定位/通知。
+            // 首启页面同样套用 HamKitTheme（读取同一份主题设置）并提前启用 edge-to-edge，
+            // 保证状态栏/导航栏透明与内容延伸效果同主页面一致。
             if (!onboarded) {
-                OnboardingScreen(
-                    onFinish = { onboarded = true },
-                    onDecline = { (context as? Activity)?.finishAffinity() },
-                )
+                val firstRunAppSettings = remember { ThemeController.getAppSettings(context) }
+                val firstRunUiMode = remember {
+                    UiMode.fromValue(
+                        context.getSharedPreferences("settings", Context.MODE_PRIVATE)
+                            .getString("ui_mode", UiMode.DEFAULT_VALUE) ?: UiMode.DEFAULT_VALUE,
+                    )
+                }
+                val firstRunDark = firstRunAppSettings.colorMode.isDark ||
+                    (firstRunAppSettings.colorMode.isSystem && isSystemInDarkTheme())
+                DisposableEffect(firstRunDark) {
+                    enableEdgeToEdge(
+                        statusBarStyle = SystemBarStyle.auto(
+                            android.graphics.Color.TRANSPARENT,
+                            android.graphics.Color.TRANSPARENT
+                        ) { firstRunDark },
+                        navigationBarStyle = SystemBarStyle.auto(
+                            android.graphics.Color.TRANSPARENT,
+                            android.graphics.Color.TRANSPARENT
+                        ) { firstRunDark },
+                    )
+                    window.isNavigationBarContrastEnforced = false
+                    onDispose { }
+                }
+                CompositionLocalProvider(
+                    LocalUiMode provides firstRunUiMode,
+                    LocalColorMode provides firstRunAppSettings.colorMode.value,
+                ) {
+                    HamKitTheme(appSettings = firstRunAppSettings, uiMode = firstRunUiMode) {
+                        OnboardingScreen(
+                            onFinish = { onboarded = true },
+                            onDecline = { (context as? Activity)?.finishAffinity() },
+                        )
+                    }
+                }
                 return@setContent
             }
 
