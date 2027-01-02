@@ -4,6 +4,8 @@ name: CI Build APK
 # 持续集成工作流（对应发布流程第 1-2 步）
 #   1. push 触发单元测试
 #   2. 内部测试 → 构建 **Release（正式版）APK** 作为 artifact 供验证
+#   3. miuix 分支构建成功后发布自动构建版 prerelease（只保留最新一条：
+#      先建新、再删旧，App 的「接收构建版」从这里检查/下载）
 #
 # 正式版构建方式（与本地发版一致，勿改回 assembleDebug）：
 #   - 构建类型 release：开启 R8 混淆 + 资源收缩
@@ -60,7 +62,7 @@ jobs:
     # bot 提交跳过构建，避免循环触发
     if: ${{ github.event_name != 'push' || github.event.head_commit.author.name != 'github-actions[bot]' }}
     permissions:
-      # 发布构建版 prerelease/所需 tag 需要写权限；构建版编号由已有 Release 推导，不写回仓库
+      # 发布 / 清理构建版 prerelease 及其 tag 需要写权限；构建号取 workflow run number，不写回仓库
       contents: write
     env:
       # 映射到 job 级：step 的 if 条件里无法可靠地直接读取 secrets
@@ -145,13 +147,16 @@ jobs:
           echo "Keystore verified successfully."
           echo "signed=true" >> "$GITHUB_OUTPUT"
 
-      # 构建版小版本号：取当前基础版本已有 build-* Release 的最大构建号 + 1。
-      # 测试/构建失败不会执行发布步骤，因此不会消耗编号；managerVersionName 变化后自然从 1 重新开始。
+      # 构建版小版本号：直接取 workflow run number（如 4.2.0.534）。
+      # 不再从已有 build-* Release 推导「最大号 + 1」：构建版只保留最新一条，
+      # 历史 Release 删掉后编号会归零，低于手机上已装的构建版（如 4.2.0.5），
+      # App 会认为没有更新。run number 单调递增且不依赖任何外部状态。
+      # 重跑旧 run 时编号不变，由发布步骤里的「不倒退」保护跳过发布。
       - name: Compute build number
         id: build_number
         if: github.ref == 'refs/heads/miuix'
         env:
-          GH_TOKEN: ${{ github.token }}
+          RUN_NUMBER: ${{ github.run_number }}
         run: |
           set -euo pipefail
           BASE=$(sed -n 's/^val managerVersionName by extra("\([^"]*\)")$/\1/p' build.gradle.kts | head -1)
@@ -160,29 +165,11 @@ jobs:
             echo "::error::无法从根 build.gradle.kts 解析 managerVersionName / managerVersionCode"
             exit 1
           fi
-          MAX=$(gh api --paginate "repos/${{ github.repository }}/releases?per_page=100" \
-            | python3 -c '
-          import json, sys
-          base = sys.argv[1]
-          prefix = "build-" + base + "."
-          text = sys.stdin.read()
-          decoder = json.JSONDecoder()
-          pos, highest = 0, 0
-          while pos < len(text):
-              while pos < len(text) and text[pos].isspace():
-                  pos += 1
-              if pos >= len(text):
-                  break
-              page, pos = decoder.raw_decode(text, pos)
-              for release in (page if isinstance(page, list) else [page]):
-                  tag = release.get("tag_name", "")
-                  if tag.startswith(prefix):
-                      suffix = tag[len(prefix):]
-                      if suffix.isdigit():
-                          highest = max(highest, int(suffix))
-          print(highest)
-          ' "$BASE")
-          NEXT=$(( ${MAX:-0} + 1 ))
+          if [ -z "$RUN_NUMBER" ] || [ "$RUN_NUMBER" -le 0 ]; then
+            echo "::error::无法获取 workflow run number"
+            exit 1
+          fi
+          NEXT=$RUN_NUMBER
           echo "base=$BASE" >> "$GITHUB_OUTPUT"
           echo "code=$CODE" >> "$GITHUB_OUTPUT"
           echo "number=$NEXT" >> "$GITHUB_OUTPUT"
@@ -322,7 +309,9 @@ jobs:
           if-no-files-found: error
 
       # 自动构建版发布为 GitHub prerelease：App 的“接收构建版”开关打开后从这里检查/下载。
-      # 只有 miuix、签名成功且 APK 构建成功才发布；失败不产生 Release，也不消耗构建号。
+      # 只有 miuix、签名成功且 APK 构建成功才发布；失败不产生 Release。
+      # 「不倒退」保护：已有构建版的最大构建号 >= 本次 run number（重跑旧 run）时跳过发布，
+      # 避免用旧提交的包顶掉更新的构建版；发布成功后由下一步清理更旧的构建版。
       - name: Publish build prerelease
         id: publish_build
         if: github.ref == 'refs/heads/miuix' && steps.keystore.outputs.signed == 'true' && steps.build.outcome == 'success' && steps.build_number.outputs.number != ''
@@ -332,6 +321,16 @@ jobs:
           set -euo pipefail
           VERSION="${{ steps.build_number.outputs.version }}"
           CODE="${{ steps.build_number.outputs.code }}"
+          NEXT="${{ steps.build_number.outputs.number }}"
+          # 现有 build-* Release 的最大构建号（tag 形如 build-4.2.0.534，取第 4 段）
+          MAX=$(gh api --paginate "repos/${{ github.repository }}/releases?per_page=100" \
+            --jq '.[] | select(.tag_name | test("^build-[0-9]+\\.[0-9]+\\.[0-9]+\\.[0-9]+$")) | .tag_name | split(".") | .[3]' \
+            | sort -n | tail -1)
+          if [ -n "$MAX" ] && [ "$NEXT" -le "$MAX" ]; then
+            echo "::notice title=跳过构建版发布::已有更新的构建版（构建号 ${MAX} >= ${NEXT}），跳过发布 build-${VERSION}"
+            echo "published=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           APK_PATH=$(find app/build/outputs/apk -name "*.apk" -type f | head -1)
           if [ -z "$APK_PATH" ] || [ ! -f "$APK_PATH" ]; then
             echo "::error::未在 app/build/outputs/apk 找到 Release APK"
@@ -363,6 +362,33 @@ jobs:
             --title "HamKit 构建版 ${VERSION}" \
             --target "$GITHUB_SHA" \
             --notes-file "$NOTES"
+          echo "published=true" >> "$GITHUB_OUTPUT"
+
+      # 构建版只保留最新一条：删掉所有构建号小于本次的 build-* Release（连同 git tag），
+      # 保证 Releases 页面任何时候最多只有一条构建版预发布；正式版 v* 与其它 tag 不碰。
+      # 顺序是「先建新、再删旧」：清理失败不影响新包已发布，下次成功运行会补删。
+      # 只删构建号更小的旧包，更「新」的保留（重跑旧 run 时不会删掉比它新的构建版）。
+      - name: Prune older build prereleases
+        id: prune_builds
+        if: github.ref == 'refs/heads/miuix' && steps.publish_build.outputs.published == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          CURRENT="build-${{ steps.build_number.outputs.version }}"
+          NEXT="${{ steps.build_number.outputs.number }}"
+          gh api --paginate "repos/${{ github.repository }}/releases?per_page=100" \
+            --jq '.[] | select(.tag_name | test("^build-[0-9]+\\.[0-9]+\\.[0-9]+\\.[0-9]+$")) | .tag_name' |
+          while IFS= read -r tag; do
+            if [ -z "$tag" ] || [ "$tag" = "$CURRENT" ]; then
+              continue
+            fi
+            num="${tag##*.}"
+            if [ "$num" -lt "$NEXT" ]; then
+              echo "删除旧构建版：$tag"
+              gh release delete "$tag" --yes --cleanup-tag
+            fi
+          done
 
       - name: Upload build log on failure
         # build.log 主要用于失败排查；成功时的关键信息已在 step summary 里
@@ -395,6 +421,12 @@ jobs:
           echo "| Signing | $SIGN_DESC |" >> "$GITHUB_STEP_SUMMARY"
           echo "| Test | ${{ steps.test.outcome }} |" >> "$GITHUB_STEP_SUMMARY"
           echo "| Build | ${{ steps.build.outcome }} |" >> "$GITHUB_STEP_SUMMARY"
+          if [ -n "${{ steps.build_number.outputs.version }}" ]; then
+            echo "| Build version | \`${{ steps.build_number.outputs.version }}\` |" >> "$GITHUB_STEP_SUMMARY"
+          fi
+          if [ -n "${{ steps.publish_build.outputs.published }}" ]; then
+            echo "| Build prerelease published | ${{ steps.publish_build.outputs.published }} |" >> "$GITHUB_STEP_SUMMARY"
+          fi
           if [ "${{ steps.keystore.outputs.signed }}" = "true" ]; then
             echo "| SHA-256 | \`${{ steps.signature.outputs.fingerprint_sha256 }}\` |" >> "$GITHUB_STEP_SUMMARY"
           fi
